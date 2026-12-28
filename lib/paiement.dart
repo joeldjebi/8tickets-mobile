@@ -430,11 +430,12 @@ class _PagePaiementState extends State<PagePaiement>
                             child: _choix(),
                           ),
                           const SizedBox(height: 14),
-                          Text(
-                            'En continuant, vous acceptez les conditions de vente.',
-                            textAlign: TextAlign.center,
-                            style: texte(13, couleur: C.doux),
-                          ),
+                          if (conditionsEnLigne)
+                            Text(
+                              'En continuant, vous acceptez les conditions de vente.',
+                              textAlign: TextAlign.center,
+                              style: texte(13, couleur: C.doux),
+                            ),
                           const Center(child: LiensLegaux()),
                         ],
                       ),

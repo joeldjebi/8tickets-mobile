@@ -137,6 +137,9 @@ class _AppuiState extends State<Appui> {
   );
 }
 
+/// À passer à `true` quand le site affichera ses conditions de vente (`RELU` dans societe.ts).
+const conditionsEnLigne = false;
+
 /// Pages du site que les stores demandent de pouvoir ouvrir depuis l'app.
 class LiensLegaux extends StatelessWidget {
   const LiensLegaux({super.key});
@@ -146,8 +149,8 @@ class LiensLegaux extends StatelessWidget {
     alignment: WrapAlignment.center,
     children: [
       for (final (mot, page) in const [
-        ('Conditions de vente', 'conditions-de-vente'),
-        ('Données personnelles', 'mentions-legales#donnees'),
+        if (conditionsEnLigne) ('Conditions de vente', 'conditions-de-vente'),
+        ('Données personnelles', 'confidentialite'),
       ])
         Appui(
           onTap: () => unawaited(
