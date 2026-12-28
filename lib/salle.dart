@@ -20,9 +20,15 @@ class BlocPlan {
       rangs = (j['rows'] as List?)?.map((n) => (n as num).toInt()).toList(),
       capacite = (j['capacity'] as num?)?.toInt() ?? 0,
       pos = j['pos'] as Map<String, dynamic>?,
-      sans = {...?(j['sans'] as List?)?.cast<String>()};
+      sans = {...?(j['sans'] as List?)?.cast<String>()},
+      suite = j['suite'] == true,
+      inverse = j['inverse'] == true,
+      dec = (j['dec'] as List?)?.map(_d).toList();
   const BlocPlan.zone(this.id, this.capacite)
     : rangs = null,
+      suite = false,
+      inverse = false,
+      dec = null,
       pos = null,
       sans = const {};
   final String id;
@@ -34,6 +40,40 @@ class BlocPlan {
 
   /// Sièges retirés du plan, « rang-siège ».
   final Set<String> sans;
+
+  /// Les numéros continuent d'un rang à l'autre ; le 1 est de l'autre côté.
+  final bool suite, inverse;
+
+  /// Décalage de chaque rang, en sièges.
+  final List<double>? dec;
+}
+
+/// Entrée ou sortie de la salle.
+class Porte {
+  Porte.lire(Map<String, dynamic> j)
+    : type = j['type'] as String,
+      nom = j['nom'] as String? ?? '',
+      x = _d(j['x']),
+      z = _d(j['z']),
+      _o = (j['o'] as num?)?.toDouble();
+  final String type, nom;
+  final double x, z;
+  final double? _o;
+  double get o => _o != null ? _o * rad : atan2(x, z);
+
+  /// Hauteur des rangs voisins ; au sol autour d'un terrain.
+  double y = 0;
+
+  /// « Entrée Business et First » ; court si elle n'a pas de nom.
+  String get titre {
+    if (type == 'mixte' && nom.isEmpty) return 'Porte';
+    final t = switch (type) {
+      'entree' => 'Entrée',
+      'sortie' => 'Sortie',
+      _ => 'Entrée et sortie',
+    };
+    return nom.isEmpty ? t : '$t $nom';
+  }
 }
 
 class Gradin {
@@ -67,16 +107,22 @@ class Plan {
       gradins = [
         for (final g in j['rings'] as List)
           Gradin.lire(g as Map<String, dynamic>),
+      ],
+      portes = [
+        for (final p in (j['portes'] as List?) ?? const [])
+          Porte.lire(p as Map<String, dynamic>),
       ];
   Plan.zones(List<BlocPlan> zones)
     : scene = null,
       droits = false,
       span = null,
-      gradins = [for (final z in zones) Gradin.zone(z)];
+      gradins = [for (final z in zones) Gradin.zone(z)],
+      portes = const [];
   final String? scene;
   final bool droits;
   final double? span;
   final List<Gradin> gradins;
+  final List<Porte> portes;
 
   List<BlocPlan> get blocs => [for (final g in gradins) ...g.blocs];
 
@@ -88,8 +134,8 @@ class Plan {
 }
 
 class _Rang {
-  _Rang(this.r, this.n, {this.e = 13});
-  final double r, e;
+  _Rang(this.r, this.n, {this.e = 13, this.dx = 0});
+  final double r, e, dx;
   final int n;
   double? y, d;
 }
@@ -110,11 +156,15 @@ class _Trace {
     this.cx = 0,
     this.cz = 0,
     this.h = 0,
+    this.e = _siege,
   }) : r1 = rangs.last.r;
   final String id;
   final bool debout, droit;
   final int k;
   final double a, r0, r1, x, l, w, cx, cz, h;
+
+  /// Écart entre deux sièges.
+  final double e;
   final double? o;
   final List<_Rang> rangs;
 }
@@ -195,7 +245,14 @@ _Dispo _disposer(Plan p) {
 
 List<_Rang>? _assis(BlocPlan b, double debut) => b.rangs == null
     ? null
-    : [for (final (j, n) in b.rangs!.indexed) _Rang(debut + j * ecartRang, n)];
+    : [
+        for (final (j, n) in b.rangs!.indexed)
+          _Rang(
+            debut + j * ((b.pos?['p'] as num?)?.toDouble() ?? ecartRang),
+            n,
+            dx: b.dec != null && j < b.dec!.length ? b.dec![j] : 0,
+          ),
+      ];
 
 /// Une zone debout, remplie rang après rang. Au sol d'un terrain, on se serre moins.
 List<_Rang> _deboutEn(
@@ -423,6 +480,7 @@ _Dispo _poses(Plan p) {
           r = (j['r'] as num?)?.toDouble() ?? 0,
           largeur = (j['l'] as num?)?.toDouble() ?? 300,
           h = (j['h'] as num?)?.toDouble() ?? 10,
+          e = (j['e'] as num?)?.toDouble() ?? _siege,
           arc = r != 0,
           si = sin(a),
           co = cos(a),
@@ -453,7 +511,9 @@ _Dispo _poses(Plan p) {
         }
         ciel = max(ciel, q.y ?? 0);
       }
-      final l = b.rangs != null ? _max(b.rangs!) * _siege : largeur;
+      final l = b.rangs != null
+          ? _max(rangs.map((q) => q.n + 2 * q.dx.abs())) * e
+          : largeur;
       if (arc) {
         blocs.add(
           _Trace(
@@ -467,8 +527,13 @@ _Dispo _poses(Plan p) {
             cx: cx,
             cz: cz,
             h: h,
+            e: e,
             w: b.rangs != null
-                ? _max(rangs.map((q) => ((q.n - 1) * _siege + 20) / q.r))
+                ? _max(
+                    rangs.map(
+                      (q) => ((q.n - 1 + 2 * q.dx.abs()) * e + 20) / q.r,
+                    ),
+                  )
                 : largeur / r,
           ),
         );
@@ -488,6 +553,7 @@ _Dispo _poses(Plan p) {
             x: c,
             l: l,
             h: h,
+            e: e,
           ),
         );
         large = max(large, 2 * (c.abs() + l / 2));
@@ -547,6 +613,32 @@ _Dispo _poses(Plan p) {
   );
 }
 
+/// Bouts de chaque rang vus de haut, avec la même marge que sur le site.
+List<(double, double)> _contour(_Trace b) {
+  const marge = 8.0;
+  final o = b.droit ? (b.o ?? 0) : b.a, si = sin(o), co = cos(o);
+  (double, double) bout(double n, double dx, double r, int sens) {
+    final u = (sens * n / 2 + dx) * b.e;
+    if (b.droit) {
+      return (si * r + co * (b.x + u), co * r - si * (b.x + u));
+    }
+    return (b.cx + sin(o + u / r) * r, b.cz + cos(o + u / r) * r);
+  }
+
+  Iterable<(double, double)> courbe(_Rang q, double r) => [
+    for (var i = 0; i < 7; i++) bout(q.n * ((i + 1) / 4 - 1), q.dx, r, 1),
+  ];
+  if (b.debout) return const [];
+  return [
+    ...courbe(b.rangs.first, max(1, b.r0 - marge)),
+    ...courbe(b.rangs.last, b.r1 + marge),
+    for (final q in b.rangs)
+      for (final s in const [-1, 1])
+        for (final m in const [-marge, marge])
+          bout(q.n.toDouble(), q.dx, q.r + m, s),
+  ];
+}
+
 class Place {
   Place({
     required this.bloc,
@@ -593,6 +685,9 @@ class Place {
 
 class Bloc {
   Bloc(this.id, this.debout);
+
+  /// Nom à écrire sur le plan : « C » pour « C Business ».
+  String get court => debout ? (nom ?? id) : id.split(' ').first;
   final String id;
   final bool debout;
   final places = <Place>[];
@@ -613,7 +708,16 @@ class Bloc {
 }
 
 class Salle {
-  Salle._(this.blocs, this.places, this.u, this.scene, this.arene, this._libre);
+  Salle._(
+    this.blocs,
+    this.places,
+    this.u,
+    this.mx,
+    this.portes,
+    this.scene,
+    this.arene,
+    this._libre,
+  );
 
   /// `zones` : catégorie de chaque rang, -1 si le rang n'est pas en vente.
   factory Salle(Plan plan, Map<String, List<int>> zones, {int graine = 0}) {
@@ -621,11 +725,29 @@ class Salle {
     final fond = d.fond;
     var s = 911 + graine * 77;
     double hasard() => (s = (s * 16807) % 2147483647) / 2147483647;
-    final sans = {for (final b in plan.blocs) b.id: b.sans};
+    final fiche = {for (final b in plan.blocs) b.id: b};
+    // Salle irrégulière : on vise le milieu de ce qu'il y a à voir, portes comprises.
+    final dome = plan.scene == 'dome';
+    final bouts = [
+      (0.0, 0.0),
+      if (dome && d.libre) ...[
+        for (final g in d.blocs) ..._contour(g),
+        for (final p in plan.portes) (p.x, p.z),
+      ],
+    ];
+    final mx =
+        (_max(bouts.map((p) => p.$1)) - _max(bouts.map((p) => -p.$1))) / 2;
     // Une grande salle est vue de plus loin, avec une pente plus douce.
     final u = largeur != null
         ? max(1.0, max(largeur / 960, fond / 760))
-        : max(1.0, fond / (arene != null ? 590 : 668));
+        : max(
+            max(1.0, fond / (arene != null ? 590 : (dome ? 790 : 668))),
+            _max(
+              bouts.map(
+                (p) => (1.9 * (p.$1 - mx).abs() + .78 * p.$2 + 90) / 1440,
+              ),
+            ),
+          );
     final pente = fond > 668 ? (.3 * 468) / (fond - 200) : .3;
     final maquette =
         !d.libre &&
@@ -646,16 +768,20 @@ class Salle {
           o = g.o ?? 0,
           so = sin(o),
           co = cos(o),
-          cats = zones[g.id];
-      var m = 0;
+          cats = zones[g.id],
+          f = fiche[g.id]!;
+      var m = 0, avant = 0;
       for (final (j, q) in g.rangs.indexed) {
         final i = g.debout ? 0 : j,
             cat = cats != null && i < cats.length ? cats[i] : -1,
             r = q.r,
             y = q.y ?? haut(q.d ?? r, plat);
         for (var n = 0; n < q.n; n++) {
-          if (sans[g.id]!.contains('${j + 1}-${n + 1}')) continue;
-          final cote = (n - (q.n - 1) / 2) * (g.debout ? q.e : _siege),
+          if (f.sans.contains('${j + 1}-${n + 1}')) continue;
+          final num = avant + n + 1,
+              cote =
+                  ((f.inverse ? q.n - 1 - n : n) - (q.n - 1) / 2 + q.dx) *
+                  (g.debout ? q.e : g.e),
               l = g.x + cote,
               a = g.droit ? o + atan2(l, r) : g.a + cote / r,
               pris = hasard() < vendu,
@@ -664,9 +790,9 @@ class Salle {
           if (g.debout) m++;
           final place = Place(
             bloc: b,
-            id: g.debout ? '${g.id}/$m' : '${g.id}${j + 1}-${n + 1}',
+            id: g.debout ? '${g.id}/$m' : '${g.id}${j + 1}-$num',
             rang: g.debout ? 0 : j + 1,
-            num: g.debout ? m : n + 1,
+            num: g.debout ? m : num,
             x: g.droit ? so * r + co * l : g.cx + sin(a) * r,
             y: y,
             z: g.droit ? co * r - so * l : g.cz + cos(a) * r,
@@ -681,6 +807,7 @@ class Salle {
           b.places.add(place);
           places.add(place);
         }
+        if (f.suite) avant += q.n;
       }
       final r = maquette ? const [265.0, 431.0, 616.0][g.k] : (g.r0 + g.r1) / 2;
       b
@@ -720,7 +847,24 @@ class Salle {
     for (final (i, p) in places.indexed) {
       p.ordre = i;
     }
-    return Salle._(blocs, places, u, plan.scene, arene, d.libre);
+    for (final p in plan.portes) {
+      p.y = arene != null
+          ? 0
+          : max(
+              0,
+              haut(min(fond, largeur != null ? p.z : _norme(p.x, p.z)), false),
+            );
+    }
+    return Salle._(
+      blocs,
+      places,
+      u,
+      mx,
+      plan.portes,
+      plan.scene,
+      arene,
+      d.libre,
+    );
   }
 
   /// Places non numérotées : une zone par catégorie, dessinée en réduction.
@@ -756,6 +900,10 @@ class Salle {
 
   /// Agrandissement de la salle : la caméra recule d'autant.
   final double u;
+
+  /// Milieu de la salle, quand elle est plus longue d'un côté.
+  final double mx;
+  final List<Porte> portes;
   final String? scene;
   final Arene? arene;
   final bool _libre;
@@ -799,7 +947,9 @@ class Salle {
   List<Place>? meilleures(int cat, int n) {
     double note(Place s) {
       if (tourComplet) return _norme(s.x, s.z);
-      if (arene == null) return s.r + s.x.abs() * 1.2;
+      if (arene == null) {
+        return (_libre ? _norme(s.x, s.z) : s.r) + s.x.abs() * 1.2;
+      }
       // Scène à un bout : ni trop loin, ni trop de côté.
       final d = s.z - boutZ, cote = atan2(s.x.abs(), d);
       return _norme(s.x, d) * (1 + 1.5 * cote * cote);
@@ -855,14 +1005,21 @@ class Camera {
       (t.$3 - b.t.$3).abs() +
       (f - b.f).abs();
 
-  static Camera face(double l, double h, double u) =>
-      Camera((0, 520 * u, 1250 * u), (0, 110, 60), min(h * 1.35, l * 1.15));
+  static Camera face(double l, double h, Salle s) => Camera(
+    (s.mx, 520 * s.u, 1250 * s.u),
+    (s.mx, 110, 60),
+    min(h * 1.35, l * 1.15),
+  );
 
   static Camera vue(double l, double h, Salle s, double tour, double zoom) {
     final u = s.u, d = 900 * u / zoom, autour = s.arene != null;
     return Camera(
-      (sin(tour) * d, 1250 * u / zoom, (autour ? 0 : 330 * u) + cos(tour) * d),
-      (0, 30, autour ? 0 : 330 * u),
+      (
+        s.mx + sin(tour) * d,
+        1250 * u / zoom,
+        (autour ? 0 : 330 * u) + cos(tour) * d,
+      ),
+      (s.mx, 30, autour ? 0 : 330 * u),
       min(h * 1.2, l * 1.14),
     );
   }

@@ -43,6 +43,11 @@ private class Ecran {
         // Apple ne laisse pas interdire les captures : on sait seulement si l'écran est filmé.
         self.protege = oui
         rend(oui && UIScreen.main.isCaptured)
+      case "reglages":
+        var page = UIApplication.openSettingsURLString
+        if #available(iOS 16.0, *) { page = UIApplication.openNotificationSettingsURLString }
+        guard let u = URL(string: page) else { return rend(false) }
+        UIApplication.shared.open(u) { rend($0) }
       default:
         rend(FlutterMethodNotImplemented)
       }

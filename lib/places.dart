@@ -441,6 +441,8 @@ class _PagePlacesState extends State<PagePlaces> with WidgetsBindingObserver {
           for (final s in _choisies)
             s.debout
                 ? '${s.bloc.id} ${s.num}'
+                : s.bloc.id.contains(' ')
+                ? '${s.bloc.id} ${s.rang}·${s.num}'
                 : '${s.bloc.id}${s.rang}·${s.num}',
         ];
 

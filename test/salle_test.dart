@@ -34,6 +34,14 @@ void main() {
           z.key as String: (z.value as List).cast<int>(),
       }, graine: 3);
       memes(s.u, j['u'], 'recul');
+      memes(s.mx, j['mx'], 'milieu');
+      memes(
+        [
+          for (final p in s.portes) [p.x, p.y, p.z, p.o],
+        ],
+        j['portes'],
+        'portes',
+      );
       expect(s.places.length, j['nombre']);
       expect(s.places.where((p) => p.prise).length, j['pris']);
       final p = Projection(Camera.vue(358, 352, s, .4, 1.2), 179, 190);

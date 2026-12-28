@@ -9,6 +9,7 @@ class Siege {
       code = j['code'] as String?,
       qr = j['qr'] as String?,
       ref = j['ref'] as String?,
+      porte = j['entrance'] as String?,
       envoye = Envoi.lire(j['sent']),
       entree = DateTime.tryParse(j['usedAt'] as String? ?? '')?.toUtc();
   final String id, categorie;
@@ -18,13 +19,19 @@ class Siege {
   /// Référence d'un billet renforcé : le téléphone la signe.
   final String? ref;
 
+  /// Par où passer : « Entrée Business et First ».
+  final String? porte;
+
   /// Envoyé à quelqu'un d'autre : il n'est plus ici.
   final Envoi? envoye;
 
   /// Heure du scan à la porte.
   final DateTime? entree;
 
-  static final _numerote = RegExp(r'^([A-Z]{1,2})(\d+)-(\d+)$');
+  static final _numerote = RegExp(
+    r'^([A-Z]{1,2}(?: \p{L}+)?)(\d+)-(\d+)$',
+    unicode: true,
+  );
 
   /// Titre et valeur, comme sur le billet : « Bloc B », « rang 3 · siège 4 ».
   (String, String) get ou {
@@ -177,6 +184,9 @@ class Commande {
             ...s as Map<String, dynamic>,
             'usedAt': (l[i] as Map)['usedAt'],
             if (renforce) 'sent': (l[i] as Map)['sent'],
+            // L'organisateur peut changer les portes après l'achat.
+            if ((l[i] as Map).containsKey('entrance'))
+              'entrance': (l[i] as Map)['entrance'],
           },
       ],
     });

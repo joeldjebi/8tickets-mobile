@@ -170,7 +170,7 @@ class Cloche {
       await _module.initialize(
         settings: const InitializationSettings(
           android: AndroidInitializationSettings('ic_rappel'),
-          // La permission est demandée au premier cœur, pas au lancement.
+          // La permission est demandée par l'invitation ou au premier cœur, pas ici.
           iOS: DarwinInitializationSettings(
             requestAlertPermission: false,
             requestBadgePermission: false,
@@ -189,9 +189,36 @@ class Cloche {
     }
   }();
 
+  /// Le téléphone accepte-t-il les notifications ? Rien si on ne peut pas le savoir.
+  Future<bool?> permise() async {
+    if (!await _ouvrir()) return null;
+    try {
+      final ios = _module
+          .resolvePlatformSpecificImplementation<
+            IOSFlutterLocalNotificationsPlugin
+          >();
+      if (ios != null) return (await ios.checkPermissions())?.isEnabled;
+      return await _module
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >()
+          ?.areNotificationsEnabled();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static const _cleDemandee = 'notifications-demandees';
+
+  /// Le téléphone a déjà posé sa question : il ne la reposera pas forcément.
+  Future<bool> dejaDemandee() async =>
+      (await SharedPreferences.getInstance()).getBool(_cleDemandee) ?? false;
+
   Future<bool> demander() async {
     if (!await _ouvrir()) return false;
     try {
+      final g = await SharedPreferences.getInstance();
+      await g.setBool(_cleDemandee, true);
       return await _module
               .resolvePlatformSpecificImplementation<
                 IOSFlutterLocalNotificationsPlugin

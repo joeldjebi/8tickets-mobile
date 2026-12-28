@@ -8,6 +8,7 @@ import 'agenda.dart';
 import 'billet.dart';
 import 'briques.dart';
 import 'evenement.dart';
+import 'invitation.dart';
 import 'nouveautes.dart';
 import 'portefeuille.dart';
 import 'push.dart';
@@ -28,6 +29,7 @@ class Accueil extends StatefulWidget {
 class _AccueilState extends State<Accueil> {
   late final Portefeuille _p = widget.service.portefeuille;
   final _cleAgenda = GlobalKey<PageAgendaState>();
+  late final _invitation = Invitation(widget.service);
   late final _reveil = AppLifecycleListener(onResume: _reprendre);
 
   @override
@@ -43,7 +45,16 @@ class _AccueilState extends State<Accueil> {
   void _reprendre() {
     _p.reprendre();
     widget.service.nouveautes.synchroniser();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _invitation.proposer(context, _libre);
+    });
   }
+
+  /// Rien n'est ouvert par-dessus : ni sortie, ni paiement, ni billet.
+  bool _libre() =>
+      mounted &&
+      (ModalRoute.of(context)?.isCurrent ?? false) &&
+      WidgetsBinding.instance.lifecycleState != AppLifecycleState.paused;
 
   /// Un message du site a été touché : on ouvre son billet, dès qu'il est lu.
   void _messageTouche() {

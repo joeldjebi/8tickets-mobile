@@ -727,6 +727,164 @@ void _milieu(_P v, Vue o) {
   _faisceaux(q, o);
 }
 
+/// Palais des congrès : murs ocre et coupole percés d'éclats de lumière, rideau doré.
+void _dome(_P v, Vue o) {
+  const dz = 95.0, lx = 1120.0, lz = 1037.0, n = 40;
+  final (cx, oeil, cz) = o.projection.cam.e;
+  final dedans = oeil < 480;
+  // Toujours les mêmes éclats : ils ne dépendent que de leur place.
+  double h(int i, int k, int m) =>
+      (i * 73 + k * 151 + m * 97 + i * k * 31) % 101 / 101;
+  // k : 0 au pied du mur, 1 en haut du mur, puis la coupole jusqu'au centre.
+  Pt pt(double i, double k) {
+    final q = i / n * 2 * pi, w = max(0.0, k - 1) / 6 * pi / 2, r = cos(w);
+    // Derrière la scène, la salle s'arrête au mur du rideau.
+    return v(
+      sin(q) * lx * r,
+      k < 1 ? k * 190 : 190 + 330 * sin(w),
+      max(-150, dz + cos(q) * lz * r),
+    );
+  }
+
+  for (var k = dedans ? 6 : 0; k >= 0; k--) {
+    for (var i = 0; i < n; i++) {
+      final q = (i + .5) / n * 2 * pi, w = k > 0 ? (k - .5) / 6 * pi / 2 : 0.0;
+      if (!dedans && cos(q) > .1) continue;
+      // Un pan entre la caméra et la salle cacherait tout : on ne garde que ceux vus de l'intérieur.
+      if (sin(q) * cos(w) * cx / lx +
+              sin(w) * (oeil - 190) / 330 +
+              cos(q) * cos(w) * (cz - dz) / lz >
+          .97) {
+        continue;
+      }
+      Pt e(double a, double b) => pt(i + a, k + b);
+      _face([
+        e(0, 0),
+        e(1, 0),
+        e(1, 1),
+        e(0, 1),
+      ], (i + k).isOdd ? 0x7A2A16 : 0x863019);
+      final s = h(i, k, 1);
+      if (s < .16) continue;
+      _face(
+        [
+          e(.06 + .2 * h(i, k, 2), .5),
+          e(.5, .1 + .25 * h(i, k, 3)),
+          e(.94 - .2 * h(i, k, 4), .35 + .3 * s),
+          e(.45, .9 - .25 * h(i, k, 5)),
+        ],
+        s > .6 ? 0xFFE3A6 : 0xFFC97A,
+        .5 + .12 * sin(o.t * .8 + i * 1.7 + k) + .3 * s,
+      );
+    }
+  }
+  const l = 360.0, ar = -90.0;
+  List<Pt> devant(double y) => [
+    for (var i = 0; i < 13; i++)
+      v((i / 6 - 1) * l, y, 110 - 41 * (i / 6 - 1) * (i / 6 - 1)),
+  ];
+  final bas = devant(0), haut = devant(22);
+  if ([...bas, ...haut].every((p) => p.p > 8)) _m.bande(0x2A0D08, bas, haut);
+  _face([...haut, v(l, 22, ar), v(-l, 22, ar)], 0x6B3A1E);
+  _ligne(haut, 0xFFFFFF, 2);
+  // Rideau : des plis dorés qui frémissent.
+  for (var i = 0; i < 36; i++) {
+    final x = -l + i * 20, f = sin(o.t * .9 + i * .7) * 2;
+    _face([
+      v(x, 22, ar),
+      v(x + 20, 22, ar),
+      v(x + 20 + f, 285, ar),
+      v(x + f, 285, ar),
+    ], const [0xB9852F, 0xE2B455, 0x8F6220, 0xD09F43][i % 4]);
+  }
+  _face([
+    v(-l - 26, 285, ar),
+    v(l + 26, 285, ar),
+    v(l + 26, 318, ar),
+    v(-l - 26, 318, ar),
+  ], 0x4A190D);
+  for (final s in const [-1, 1]) {
+    _face([
+      v(s * l, 0, ar),
+      v(s * (l + 26), 0, ar),
+      v(s * (l + 26), 300, ar),
+      v(s * l, 300, ar),
+    ], 0x4A190D);
+  }
+  final img = o.affiche;
+  if (img == null) return;
+  const z = ar + 8;
+  final f = img.width / img.height, w = min(400.0, 235 * f), hi = w / f;
+  _face([
+    v(-w / 2 - 7, 38, z),
+    v(w / 2 + 7, 38, z),
+    v(w / 2 + 7, 52 + hi, z),
+    v(-w / 2 - 7, 52 + hi, z),
+  ], 0x0D0103);
+  _image(img, (a, b) => v((a - .5) * w, 45 + (1 - b) * hi, z));
+}
+
+/// Les portes : une embrasure éclairée et son nom, qui reste dans l'image.
+void _portes(Vue o, Size taille) {
+  final v = o.projection.voir, cam = o.projection.cam.e, dessus = cam.$2 > 480;
+  // Les noms des blocs, à ne pas couvrir.
+  final noms = [
+    if (dessus)
+      for (final b in o.salle.blocs) repere(o.projection, b),
+  ];
+  final noter = <(TextPainter, Offset)>[];
+  for (final p in o.salle.portes) {
+    // D'en haut, la porte se tourne vers la caméra : vue par la tranche, elle disparaîtrait.
+    final a = dessus ? atan2(cam.$1 - p.x, cam.$3 - p.z) : p.o,
+        si = sin(a),
+        co = cos(a);
+    Pt pt(double u, double h) => v(p.x + co * u, p.y + h, p.z - si * u);
+    List<Pt> cadre(double l, double h) => [
+      pt(-l, 0),
+      pt(-l, h),
+      pt(l, h),
+      pt(l, 0),
+    ];
+    final dehors = cadre(30, 70), bas = pt(0, 0), tete = pt(0, 74);
+    if ([...dehors, tete].any((q) => q.p < 30)) continue;
+    _m.face(p.type == 'sortie' ? 0xFF93A3 : 0xE31837, dehors);
+    _m.face(0xFFF4DF, cadre(23, 62));
+    // Hors de l'image, la porte ne laisse pas son nom sur le bord.
+    if (tete.x < -20 || tete.x > taille.width + 20) continue;
+    final t = _textes[('porte ${p.titre}', 0xFFFFFF)] ??= TextPainter(
+          text: TextSpan(
+            text: p.titre,
+            style: texte(10.5, couleur: const Color(0xFFFFFFFF), gras: true),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout(),
+        l = t.width / 2 + 9,
+        m = min(taille.width - l - 4, max(l + 4, tete.x)),
+        places = [if (dessus) bas.y + 14, tete.y - 11],
+        libre = places
+            .where(
+              (y) => !noms.any(
+                (q) => (q.x - m).abs() < l + 13 && (q.y - y).abs() < 23,
+              ),
+            )
+            .firstOrNull;
+    // Une porte sans nom se passe d'étiquette plutôt que de cacher une lettre.
+    if (libre == null && p.nom.isEmpty) continue;
+    noter.add((t, Offset(m, libre ?? places.last)));
+  }
+  _m.vider();
+  for (final (t, c) in noter) {
+    _m.toile.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromCenter(center: c, width: t.width + 18, height: 19),
+        const Radius.circular(9.5),
+      ),
+      Paint()..color = const Color.fromRGBO(28, 4, 8, .86),
+    );
+    t.paint(_m.toile, c - Offset(t.width / 2, t.height / 2));
+  }
+}
+
 void _scene(_P v, Vue o) {
   final s = o.salle, scene = s.scene;
   if (s.arene != null) {
@@ -734,6 +892,10 @@ void _scene(_P v, Vue o) {
   }
   if (scene == 'halle') {
     _halle(v, o);
+    return _faisceaux(v, o);
+  }
+  if (scene == 'dome') {
+    _dome(v, o);
     return _faisceaux(v, o);
   }
   final img = o.affiche;
@@ -1202,7 +1364,7 @@ void _noms(Vue o) {
     if (p.p < 14) continue;
     final ok = o.noms!(b),
         a = ok ? 1.0 : .35,
-        t = _texte(b.nom ?? b.id, b.libres < 12 ? 0xFF93A3 : 0xFFFFFF);
+        t = _texte(b.court, b.libres < 12 ? 0xFF93A3 : 0xFFFFFF);
     final fond = Paint()..color = Color.fromRGBO(28, 4, 8, .86 * a);
     if (b.debout) {
       _m.toile.drawRRect(
@@ -1241,6 +1403,8 @@ void dessinerSalle(Canvas toile, Size taille, Vue o) {
   final p = o.projection, s = o.salle;
   _m.commencer(toile);
   _scene(p.voir, o);
+  // Assis, les portes sont derrière le public ; d'en haut, elles restent lisibles.
+  if (o.depuis != null) _portes(o, taille);
   s.ranger(p.cam);
   // Les places plus proches passent devant la scène ou les écrans suspendus.
   var milieu = s.arene != null;
@@ -1257,5 +1421,8 @@ void dessinerSalle(Canvas toile, Size taille, Vue o) {
   _m.alpha = 1;
   if (milieu) _milieu(p.voir, o);
   _m.vider();
-  if (o.noms != null) _noms(o);
+  if (o.noms != null) {
+    _portes(o, taille);
+    _noms(o);
+  }
 }

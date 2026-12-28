@@ -131,6 +131,7 @@ class ClientEssai extends http.BaseClient {
           'id': id,
           'category': e.categories[places[id]!].nom,
           'priceXof': e.categories[places[id]!].prix,
+          'entrance': 'Entrée Nord, sortie Parking',
         },
     ];
     final jeton = 'essai-${_n++}';

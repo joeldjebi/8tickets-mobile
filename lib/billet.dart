@@ -534,6 +534,10 @@ class _PageBilletState extends State<PageBillet>
             child: Column(
               children: [
                 _ligne(('Place', place), (bloc, s.categorie)),
+                if (s.porte case final p?) ...[
+                  const SizedBox(height: 10),
+                  _ligne(('Votre porte', p)),
+                ],
                 const SizedBox(height: 10),
                 _ligne(
                   ('Salle', e.lieu),
@@ -670,11 +674,11 @@ class _PageBilletState extends State<PageBillet>
     return DateTime.utc(d.year, d.month, d.day);
   }
 
-  Widget _ligne((String, String) a, (String, String) b) => Row(
+  Widget _ligne((String, String) a, [(String, String)? b]) => Row(
     crossAxisAlignment: CrossAxisAlignment.start,
     spacing: 14,
     children: [
-      for (final (nom, valeur) in [a, b])
+      for (final (nom, valeur) in [a, ?b])
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

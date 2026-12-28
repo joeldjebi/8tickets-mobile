@@ -72,8 +72,12 @@ class Regard extends ChangeNotifier {
       0,
     );
     var x = 1.0, y = 1.0;
-    for (final q in b?.places ?? salle.places) {
-      final v = p.voir(q.x, q.y, q.z);
+    for (final (qx, qy, qz) in [
+      for (final q in b?.places ?? salle.places) (q.x, q.y, q.z),
+      if (b == null)
+        for (final q in salle.portes) (q.x, q.y, q.z),
+    ]) {
+      final v = p.voir(qx, qy, qz);
       if (v.p < 14) continue;
       x = max(x, v.x.abs() + 6 * v.k);
       y = max(y, v.y.abs() + 6 * v.k);
@@ -103,7 +107,7 @@ class Regard extends ChangeNotifier {
     final vrai = q != null ? 1.0 : 0.0,
         k = calme ? 1.0 : 1 - pow(1 - .075, min(_pas, .1) * 60).toDouble();
     _pas = 0;
-    _cam = (_cam ?? (calme ? but : Camera.face(l, h, salle.u))).vers(but, k);
+    _cam = (_cam ?? (calme ? but : Camera.face(l, h, salle))).vers(but, k);
     _reel += (vrai - _reel) * k;
     if ((vrai - _reel).abs() < .004) _reel = vrai;
     for (final s in salle.places) {
@@ -135,7 +139,7 @@ class Regard extends ChangeNotifier {
       var m = 24.0;
       for (final c in salle.blocs) {
         final q = repere(p, c),
-            large = c.debout ? (c.nom ?? c.id).length * 3.5 : 0,
+            large = c.debout ? c.court.length * 3.5 : 0,
             d = loin(Pt(q.x + (o.dx - q.x).clamp(-large, large), q.y, 1, q.p));
         if (d < m) {
           m = d;

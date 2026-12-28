@@ -17,6 +17,9 @@ class Nouveautes extends ChangeNotifier {
   }
   final Service _service;
   late final Future<void> _pret;
+
+  /// Le choix gardé a été relu.
+  Future<void> get pret => _pret;
   Future<void> _file = Future.value();
   bool active = false;
 

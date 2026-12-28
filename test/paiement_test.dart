@@ -111,6 +111,7 @@ class Site {
           'id': 'Libre A/$n',
           'category': 'Catégorie 0',
           'priceXof': gratuit ? 0 : 15000,
+          'entrance': 'Entrée Business et First, sortie Parking',
           if (statut == 'paid' && renforce) ...{
             'ref': refs[n - 1],
             'sent': envois[refs[n - 1]],
@@ -399,6 +400,10 @@ void main() {
     expect(find.text('BILLET 1/2'), findsOneWidget);
     expect(find.text('PAYÉ'), findsOneWidget);
     expect(find.text('8T-STU-VWX1'), findsOneWidget);
+    expect(
+      find.text('Entrée Business et First, sortie Parking'),
+      findsOneWidget,
+    );
     await t.drag(find.byType(PageView), const Offset(-380, 0));
     await passe(t);
     expect(find.text('BILLET 2/2'), findsOneWidget);
@@ -1119,5 +1124,21 @@ void main() {
     expect(ou('AB12-7'), ('Bloc AB', 'rang 12 · siège 7'));
     expect(ou('Fosse/12'), ('Fosse', 'Debout'));
     expect(ou('Libre A/3'), ('Catégorie', 'Placement libre'));
+  });
+
+  test('la porte à prendre suit ce que dit le site', () {
+    final c = Commande.lire({
+      ...Site()._vue(),
+      'seats': [
+        {'id': 'A1-1', 'category': 'Or', 'entrance': 'Entrée Nord'},
+      ],
+    });
+    expect(c.sieges.first.porte, 'Entrée Nord');
+    Commande apres(Map<String, Object?> t) => c.avecEtat({
+      'tickets': [t],
+    });
+    expect(apres({}).sieges.first.porte, 'Entrée Nord');
+    expect(apres({'entrance': 'Entrée Sud'}).sieges.first.porte, 'Entrée Sud');
+    expect(apres({'entrance': null}).sieges.first.porte, isNull);
   });
 }

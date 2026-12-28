@@ -32,3 +32,14 @@ Future<void> proteger(bool oui) async {
     filme.value = false;
   }
 }
+
+/// Ouvre les réglages des notifications de l'app, dans le téléphone.
+Future<bool> ouvrirReglages() async {
+  try {
+    return await _canal.invokeMethod<bool>('reglages', true) ?? false;
+  } on PlatformException {
+    return false;
+  } on MissingPluginException {
+    return false;
+  }
+}
