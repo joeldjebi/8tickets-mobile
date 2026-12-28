@@ -25,6 +25,7 @@ class Accueil extends StatefulWidget {
 
 class _AccueilState extends State<Accueil> {
   late final Portefeuille _p = widget.service.portefeuille;
+  final _cleAgenda = GlobalKey<PageAgendaState>();
   late final _reveil = AppLifecycleListener(onResume: _p.reprendre);
 
   @override
@@ -54,7 +55,7 @@ class _AccueilState extends State<Accueil> {
             children: [
               TickerMode(
                 enabled: onglet == 0,
-                child: PageAgenda(service: widget.service),
+                child: PageAgenda(key: _cleAgenda, service: widget.service),
               ),
               PageBillets(service: widget.service),
             ],
@@ -63,6 +64,8 @@ class _AccueilState extends State<Accueil> {
             onglet: onglet,
             billets: _aVenir(_p),
             choisir: (i) {
+              // Déjà sur l'agenda : on remonte en haut.
+              if (i == 0 && onglet == 0) _cleAgenda.currentState?.debut();
               _p.onglet.value = i;
               if (i == 1) _p.reprendre();
             },

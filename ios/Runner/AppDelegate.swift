@@ -9,6 +9,8 @@ import UIKit
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
+    // Montre les rappels et reçoit le toucher.
+    UNUserNotificationCenter.current().delegate = self as UNUserNotificationCenterDelegate
     GeneratedPluginRegistrant.register(with: self)
     if let r = registrar(forPlugin: "Ecran") { ecran = Ecran(r.messenger()) }
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)

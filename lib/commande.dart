@@ -142,8 +142,12 @@ class Moyen {
     : code = j['code'] as String,
       nom = j['name'] as String,
       prestataire = j['provider'] as String,
-      essai = j['test'] == true;
+      essai = j['test'] == true,
+      libelle = j['showLabel'] != false;
   final String code, nom, prestataire;
+
+  /// Le super admin peut n'afficher que l'emblème de l'opérateur.
+  final bool libelle;
 
   /// Aucun argent ne circule.
   final bool essai;

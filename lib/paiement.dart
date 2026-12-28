@@ -729,7 +729,10 @@ class _PagePaiementState extends State<PagePaiement>
   }
 
   Widget _tuile(Moyen m) {
-    final nom = Text(m.nom, style: texte(15.5, gras: true, hauteur: 1.2));
+    // Masqué, le nom reste lu par les lecteurs d'écran.
+    final nom = m.libelle
+        ? Text(m.nom, style: texte(15.5, gras: true, hauteur: 1.2))
+        : Semantics(label: m.nom, child: const SizedBox(height: 18));
     const suite = Dessin(
       Icone.fleche,
       taille: 19,

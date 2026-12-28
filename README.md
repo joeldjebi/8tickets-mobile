@@ -9,6 +9,10 @@ App Flutter des acheteurs de billets, d'après la maquette B « Le Billet » (`8
 
 Fait : agenda, fiche, places, paiement, billet et « Mes billets ». Reste : la publication.
 
+Agenda (`lib/agenda.dart`) : tout défile sauf le ruban des jours, qui s'affine en haut. Les jours vides y sont de simples traits. Sous le ruban, des filtres (`lib/filtres.dart`), montrés seulement s'ils servent. L'événement à la une est choisi par le super admin ; sans choix, c'est la prochaine vente ouverte. Recherche dans `lib/recherche.dart`, cartes et étiquettes dans `lib/sortie.dart`.
+
+Favoris (`lib/favoris.dart`) : gardés sur le téléphone, sans compte ni serveur. Le téléphone programme lui-même un rappel la veille à 17 h, et un autre à l'ouverture de la vente si sa date est fixée. Ils sont refaits à chaque lecture de l'agenda.
+
 Fiche (`lib/fiche.dart`) : l'affiche sur scène (`lib/scene.dart`), la salle en relief, puis les prix, qui allument leur catégorie. Le menu et la barre d'achat flottent.
 
 Billets perdus (`lib/retrouver.dart`) : l'acheteur donne son e-mail ou son numéro, un code part à l'e-mail de l'achat, et le code ramène ses billets sur ce téléphone. En essai, aucun e-mail ne part et tout code de six chiffres est bon.

@@ -6,12 +6,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
-import 'agenda.dart';
 import 'briques.dart';
 import 'evenement.dart';
 import 'places.dart';
 import 'scene.dart';
 import 'service.dart';
+import 'sortie.dart';
 import 'talon.dart';
 import 'teintes.dart';
 import 'theme.dart';
@@ -167,6 +167,11 @@ class _PageFicheState extends State<PageFiche> {
                   ),
                 ),
               ),
+              Positioned(
+                right: 14,
+                top: marges.top + 4,
+                child: Coeur(_e, favoris: widget.service.favoris, taille: 46),
+              ),
               // Le texte s'efface avant de passer sous la barre.
               Positioned(
                 left: 0,
@@ -210,7 +215,7 @@ class _PageFicheState extends State<PageFiche> {
           duration: const Duration(milliseconds: 200),
           child: Container(
             height: haut + 56,
-            padding: EdgeInsets.fromLTRB(72, haut, 20, 0),
+            padding: EdgeInsets.fromLTRB(72, haut, 72, 0),
             alignment: Alignment.centerLeft,
             decoration: const BoxDecoration(
               color: Colors.white,
@@ -557,7 +562,12 @@ class _PageFicheState extends State<PageFiche> {
                     icone: Icone.fleche,
                     onTap: _places,
                   )
-                : const Bouton('Vente fermée', onTap: null),
+                : Bouton(
+                    _e.ouverture == null
+                        ? 'Vente fermée'
+                        : 'Vente le ${_e.ouverture!.day} ${mois(_e.ouverture!)} à ${heure(_e.ouverture!)}',
+                    onTap: null,
+                  ),
           ),
         ],
       ),

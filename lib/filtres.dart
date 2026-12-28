@@ -1,0 +1,52 @@
+import 'evenement.dart';
+
+/// Jour d'Abidjan, à minuit.
+DateTime jourDe(DateTime d) {
+  final u = d.toUtc();
+  return DateTime.utc(u.year, u.month, u.day);
+}
+
+/// Un raccourci sous le calendrier.
+class Filtre {
+  const Filtre(this.nom, this.garde, {this.coeur = false});
+  final String nom;
+  final bool Function(Evenement) garde;
+  final bool coeur;
+}
+
+const favorisNom = 'Mes favoris';
+
+/// Seulement les filtres utiles : aucun ne mène à une page vide, ni à la liste entière.
+List<Filtre> filtres(
+  List<Evenement> liste,
+  bool Function(Evenement) favori,
+  DateTime maintenant,
+) {
+  final auj = jourDe(maintenant),
+      dimanche = auj.add(Duration(days: DateTime.sunday - auj.weekday)),
+      vendredi = dimanche.subtract(const Duration(days: 2));
+  final genres = <String>{for (final e in liste) e.genre};
+  return [
+    Filtre(favorisNom, favori, coeur: true),
+    Filtre(
+      'Ce week-end',
+      (e) => !e.jour.isBefore(vendredi) && !e.jour.isAfter(dimanche),
+    ),
+    Filtre(
+      'Ce mois-ci',
+      (e) => e.jour.year == auj.year && e.jour.month == auj.month,
+    ),
+    for (final g in genres) Filtre(g, (e) => e.genre == g),
+    Filtre('Gratuit', (e) => e.prixMin == 0),
+  ].where((f) {
+    final n = liste.where(f.garde).length;
+    return n > 0 && (f.coeur || n < liste.length);
+  }).toList();
+}
+
+/// Sortie à la une : celle du super admin, sinon la prochaine en vente.
+Evenement? aLaUne(List<Evenement> liste) {
+  if (liste.length < 2) return null;
+  return liste.where((e) => e.aLaUne).firstOrNull ??
+      liste.where((e) => e.venteOuverte && e.stock != Stock.none).firstOrNull;
+}

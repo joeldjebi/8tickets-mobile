@@ -331,6 +331,57 @@ class _SceneState extends State<Scene> with TickerProviderStateMixin {
   }
 }
 
+/// Les projecteurs seuls, derrière une affiche posée ailleurs que sur la fiche.
+class Lumieres extends StatefulWidget {
+  const Lumieres({super.key, required this.accent, required this.sol});
+  final Color accent;
+
+  /// Hauteur du sol éclairé, depuis le haut.
+  final double sol;
+
+  @override
+  State<Lumieres> createState() => _LumieresState();
+}
+
+class _LumieresState extends State<Lumieres> with TickerProviderStateMixin {
+  late final _temps = AnimationController(
+        vsync: this,
+        duration: const Duration(seconds: 24),
+      ),
+      _entree = AnimationController(
+        vsync: this,
+        duration: const Duration(milliseconds: 1500),
+      );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (calme(context)) {
+      _temps
+        ..stop()
+        ..value = .1;
+      _entree.value = 1;
+    } else {
+      if (!_temps.isAnimating) _temps.repeat();
+      if (_entree.isDismissed) _entree.forward();
+    }
+  }
+
+  @override
+  void dispose() {
+    _temps.dispose();
+    _entree.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => RepaintBoundary(
+    child: CustomPaint(
+      painter: _Projecteurs(_temps, _entree, widget.accent, widget.sol),
+    ),
+  );
+}
+
 /// Trois faisceaux qui balayent, un sol éclairé et de la poussière de lumière.
 class _Projecteurs extends CustomPainter {
   _Projecteurs(this.temps, this.entree, this.accent, this.sol)

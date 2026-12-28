@@ -9,6 +9,12 @@ class Categorie {
   final int couleur;
 }
 
+/// Ce qui reste à vendre, dans les mots du site.
+enum Stock { none, few, many }
+
+DateTime? _date(Object? iso) =>
+    iso is String ? DateTime.parse(iso).toUtc() : null;
+
 /// Un événement tel que le site public le donne (`/api/events`).
 class Evenement {
   Evenement.lire(Map<String, dynamic> j)
@@ -27,7 +33,11 @@ class Evenement {
       format = (j['coverWidth'] as num) / (j['coverHeight'] as num),
       _plan = j['plan'] as Map<String, dynamic>? ?? const {},
       _zones = j['zones'] as Map<String, dynamic>? ?? const {},
-      venteOuverte = j['salesOpen'] as bool? ?? true,
+      _ouverte = j['salesOpen'] as bool? ?? true,
+      ouverture = _date(j['salesOpenAt']),
+      publie = _date(j['publishedAt']),
+      aLaUne = j['featured'] == true,
+      stock = Stock.values.asNameMap()[j['stock']] ?? Stock.many,
       categories = [
         for (final t in j['ticketTypes'] as List)
           Categorie(
@@ -50,7 +60,35 @@ class Evenement {
 
   /// Largeur de l'affiche divisée par sa hauteur.
   final double format;
-  final bool venteOuverte;
+  final bool _ouverte;
+
+  /// Vente fermée : date où elle s'ouvre seule, si elle est fixée.
+  final DateTime? ouverture;
+  final DateTime? publie;
+
+  /// Choisi par le super admin pour la tête de l'agenda.
+  final bool aLaUne;
+  final Stock stock;
+
+  /// Suit l'heure : une ouverture programmée compte dès qu'elle est passée.
+  bool get venteOuverte =>
+      _ouverte || !(ouverture?.isAfter(DateTime.now()) ?? true);
+
+  /// La seule chose à savoir d'un coup d'œil, ou rien.
+  String? get etiquette {
+    if (stock == Stock.none) return 'Complet';
+    if (!venteOuverte) {
+      return ouverture == null
+          ? 'Vente fermée'
+          : 'Vente le ${ouverture!.day} ${mois(ouverture!)}';
+    }
+    if (stock == Stock.few) return 'Bientôt complet';
+    final p = publie;
+    return p != null && DateTime.now().difference(p).inDays < 7
+        ? 'Nouveau'
+        : null;
+  }
+
   final Map<String, dynamic> _brut, _plan, _zones;
 
   /// De quoi réafficher un billet sans réseau : tout, sauf la salle.

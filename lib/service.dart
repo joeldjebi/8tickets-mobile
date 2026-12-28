@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'commande.dart';
 import 'essai.dart';
 import 'evenement.dart';
+import 'favoris.dart';
 import 'portefeuille.dart';
 
 /// Autre serveur pour un essai : flutter run --dart-define=SITE=http://localhost:3100
@@ -56,10 +57,12 @@ class Prises {
 }
 
 class Service {
-  Service([http.Client? client])
-    : _client = client ?? (essai ? ClientEssai() : http.Client());
+  Service([http.Client? client, Cloche? cloche])
+    : _client = client ?? (essai ? ClientEssai() : http.Client()),
+      favoris = Favoris(cloche ?? Cloche());
   final http.Client _client;
   late final portefeuille = Portefeuille(this);
+  final Favoris favoris;
   static const _cle = 'agenda';
 
   Future<Agenda> agenda() async {
@@ -73,6 +76,7 @@ class Service {
       final liste = _lire(texte);
       await garde.setString(_cle, texte);
       unawaited(portefeuille.rafraichir(liste));
+      unawaited(favoris.suivre(liste));
       return Agenda(liste);
     } catch (_) {
       final ancien = garde.getString(_cle);

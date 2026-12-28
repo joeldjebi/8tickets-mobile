@@ -7,9 +7,12 @@ import 'package:flutter/services.dart';
 
 import 'briques.dart';
 import 'evenement.dart';
+import 'favoris.dart';
 import 'fiche.dart';
-import 'scene.dart';
+import 'filtres.dart';
+import 'recherche.dart';
 import 'service.dart';
+import 'sortie.dart';
 import 'theme.dart';
 
 /// Le calendrier mène la danse : le ruban suit la liste, et la liste suit le ruban.
@@ -18,40 +21,52 @@ class PageAgenda extends StatefulWidget {
   final Service service;
 
   @override
-  State<PageAgenda> createState() => _PageAgendaState();
+  State<PageAgenda> createState() => PageAgendaState();
 }
 
-class _PageAgendaState extends State<PageAgenda> with WidgetsBindingObserver {
+class PageAgendaState extends State<PageAgenda> with WidgetsBindingObserver {
   final _liste = ScrollController(), _ruban = ScrollController();
-  List<GlobalKey> _cles = [];
+  final _cles = <String, GlobalKey>{};
   Agenda? _agenda;
   bool _panne = false;
+  String? _filtre;
   int _choisi = 0;
   DateTime? _lu;
 
+  /// Les sorties dans l'ordre de l'écran : la une, puis les autres par date.
+  List<Evenement> _ordre = const [];
+  List<Filtre> _filtres = const [];
+  Evenement? _une;
+
   /// Vrai pendant que l'app fait défiler elle-même la liste.
-  bool _seule = false;
+  bool _seule = false, _mesure = false;
+
+  Favoris get _favoris => widget.service.favoris;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _favoris.addListener(_trier);
+    _favoris.touche.addListener(_rappelTouche);
     _charger();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _favoris.removeListener(_trier);
+    _favoris.touche.removeListener(_rappelTouche);
     _liste.dispose();
     _ruban.dispose();
     super.dispose();
   }
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState etat) {
+  void didChangeAppLifecycleState(AppLifecycleState state) {
     final lu = _lu;
     // De retour après un moment : les ventes ont pu changer.
-    if (etat == AppLifecycleState.resumed &&
+    if (state == AppLifecycleState.resumed &&
         (lu == null ||
             DateTime.now().difference(lu) > const Duration(minutes: 2))) {
       _charger();
@@ -63,13 +78,11 @@ class _PageAgendaState extends State<PageAgenda> with WidgetsBindingObserver {
     try {
       final a = await widget.service.agenda();
       if (!mounted) return;
-      final avant = _evenement?.slug, premiere = _agenda == null;
-      setState(() {
-        _agenda = a;
-        _lu = DateTime.now();
-        _cles = [for (final _ in a.evenements) GlobalKey()];
-        _choisi = max(0, a.evenements.indexWhere((e) => e.slug == avant));
-      });
+      final premiere = _agenda == null;
+      _agenda = a;
+      _lu = DateTime.now();
+      _trier();
+      _rappelTouche();
       if (premiere) {
         await Future<void>.delayed(const Duration(milliseconds: 700));
         _centrer();
@@ -79,9 +92,44 @@ class _PageAgendaState extends State<PageAgenda> with WidgetsBindingObserver {
     }
   }
 
-  List<Evenement> get _evenements => _agenda?.evenements ?? const [];
-  Evenement? get _evenement =>
-      _choisi < _evenements.length ? _evenements[_choisi] : null;
+  /// Refait la liste après un chargement, un filtre ou un cœur.
+  void _trier() {
+    if (!mounted) return;
+    final tout = _agenda?.evenements ?? const <Evenement>[],
+        avant = _evenement?.slug;
+    setState(() {
+      _filtres = filtres(tout, _favoris.contient, DateTime.now());
+      final f = _filtres.where((f) => f.nom == _filtre).firstOrNull;
+      if (f == null) _filtre = null;
+      _une = f == null ? aLaUne(tout) : null;
+      _ordre = [
+        ?_une,
+        for (final e in tout)
+          if (e != _une && (f == null || f.garde(e))) e,
+      ];
+      _choisi = max(0, _ordre.indexWhere((e) => e.slug == avant));
+    });
+  }
+
+  void _filtrer(String? nom) {
+    if (nom == _filtre) return;
+    _filtre = nom;
+    _choisi = 0;
+    _ordre = const [];
+    _trier();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _centrer());
+  }
+
+  /// Un rappel vient d'être touché : sa sortie s'ouvre dès qu'elle est connue.
+  void _rappelTouche() {
+    final slug = _favoris.touche.value, a = _agenda;
+    if (slug == null || a == null || !mounted) return;
+    _favoris.touche.value = null;
+    final e = a.evenements.where((e) => e.slug == slug).firstOrNull;
+    if (e != null) _ouvrir(e);
+  }
+
+  Evenement? get _evenement => _choisi < _ordre.length ? _ordre[_choisi] : null;
 
   void _choisir(int i) {
     if (i == _choisi) return;
@@ -94,7 +142,7 @@ class _PageAgendaState extends State<PageAgenda> with WidgetsBindingObserver {
     final e = _evenement;
     if (!mounted || e == null || !_ruban.hasClients) return;
     final p = _ruban.position;
-    final x = Ruban.position(e.jour) - p.viewportDimension / 2;
+    final x = Ruban.position(_ordre, e.jour) - p.viewportDimension / 2;
     _aller(_ruban, x.clamp(0, p.maxScrollExtent).toDouble());
   }
 
@@ -109,64 +157,70 @@ class _PageAgendaState extends State<PageAgenda> with WidgetsBindingObserver {
 
   /// Haut d'une sortie, mesuré depuis le haut de la partie visible.
   double? _haut(int i) {
-    final boite = _cles[i].currentContext?.findRenderObject() as RenderBox?;
+    final boite =
+        _cles[_ordre[i].slug]?.currentContext?.findRenderObject() as RenderBox?;
     final vue = _liste.position.context.storageContext.findRenderObject();
     return boite?.localToGlobal(Offset.zero, ancestor: vue).dy;
   }
 
   bool _suivre(ScrollNotification n) {
-    if (n.depth != 0 || n is! ScrollUpdateNotification || _seule) return false;
-    var i = 0;
-    for (var k = 0; k < _cles.length; k++) {
-      if ((_haut(k) ?? double.infinity) < 140) i = k;
+    if (n.depth == 0 && n is ScrollUpdateNotification && !_seule && !_mesure) {
+      // Une fois la page dessinée : avant, les hauteurs datent d'une image.
+      _mesure = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _mesure = false;
+        if (mounted && !_seule) _lire();
+      });
     }
-    if (n.metrics.pixels >= n.metrics.maxScrollExtent && n.metrics.pixels > 0) {
-      i = _cles.length - 1;
-    }
-    _choisir(i);
     return false;
   }
 
-  Future<void> _toucher(DateTime jour) async {
-    var i = _evenements.indexWhere((e) => !e.jour.isBefore(jour));
-    if (i < 0) i = _evenements.length - 1;
-    if (_evenements[i].jour != jour) {
-      final avant = _evenements[i].jour.isBefore(jour);
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            behavior: SnackBarBehavior.floating,
-            backgroundColor: C.vin,
-            shape: const StadiumBorder(),
-            duration: const Duration(milliseconds: 2200),
-            content: Text(
-              avant
-                  ? 'Rien ce jour-là. Voici la dernière sortie.'
-                  : 'Rien ce jour-là. Voici la prochaine sortie.',
-              textAlign: TextAlign.center,
-              style: texte(14, couleur: Colors.white, gras: true),
-            ),
-          ),
-        );
+  /// La sortie lue est sous le ruban ; près de la fin, la ligne descend
+  /// jusqu'en bas pour que les dernières aient aussi leur tour.
+  void _lire() {
+    if (_ordre.isEmpty || !_liste.hasClients) return;
+    final m = _liste.position, vue = m.viewportDimension;
+    final fin = m.maxScrollExtent < vue
+        ? m.pixels / max(1, m.maxScrollExtent)
+        : 1 - m.extentAfter / vue;
+    const depart = Ruban.fin + 90;
+    final ligne = depart + (vue - depart) * fin.clamp(0, 1);
+    var i = 0;
+    for (var k = 0; k < _ordre.length; k++) {
+      if ((_haut(k) ?? double.infinity) < ligne) i = k;
     }
-    final y = _haut(i);
+    _choisir(i);
+  }
+
+  /// Mène à la sortie de ce jour, ou à la suivante.
+  Future<void> _toucher(DateTime jour) async {
+    final vise = _ordre
+        .where((e) => !e.jour.isBefore(jour))
+        .fold<Evenement?>(
+          null,
+          (a, e) => a == null || e.jour.isBefore(a.jour) ? e : a,
+        );
+    if (vise == null) return;
+    if (vise.jour != jour) {
+      dire(context, 'Rien ce jour-là. Voici la prochaine sortie.');
+    }
+    final i = _ordre.indexOf(vise), y = _haut(i);
     _choisir(i);
     if (y == null) return;
     _seule = true;
     final p = _liste.position;
     await _aller(
       _liste,
-      (p.pixels + y - 8).clamp(0, p.maxScrollExtent).toDouble(),
+      (p.pixels + y - Ruban.fin - 12).clamp(0, p.maxScrollExtent).toDouble(),
     );
     _seule = false;
   }
 
-  Future<void> _debut() async {
-    if (_evenements.isEmpty) return;
+  /// Remonte tout en haut.
+  Future<void> debut() async {
+    if (!_liste.hasClients) return;
     _seule = true;
-    _choisir(0);
-    unawaited(_aller(_ruban, 0));
+    if (_ordre.isNotEmpty) _choisir(0);
     await _aller(_liste, 0);
     _seule = false;
   }
@@ -177,26 +231,90 @@ class _PageAgendaState extends State<PageAgenda> with WidgetsBindingObserver {
     ),
   );
 
+  void _chercher() => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      fullscreenDialog: true,
+      builder: (_) =>
+          PageRecherche(_agenda!.evenements, service: widget.service),
+    ),
+  );
+
   @override
-  Widget build(BuildContext context) => SafeArea(
-    bottom: false,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Image.asset(
-                'assets/marque/logo.png',
-                height: 34,
-                semanticLabel: '8Tickets',
+  Widget build(BuildContext context) {
+    final a = _agenda, plein = a != null && a.evenements.isNotEmpty;
+    return SafeArea(
+      bottom: false,
+      child: RefreshIndicator(
+        color: C.rouge,
+        backgroundColor: Colors.white,
+        onRefresh: _charger,
+        child: NotificationListener<ScrollNotification>(
+          onNotification: _suivre,
+          child: CustomScrollView(
+            controller: _liste,
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
+              SliverToBoxAdapter(child: _tete(plein)),
+              // Seul le ruban reste en haut, plus fin.
+              SliverPersistentHeader(
+                pinned: true,
+                delegate: _RubanColle(
+                  Ruban(
+                    controller: _ruban,
+                    evenements: _ordre,
+                    choisi: _evenement?.jour,
+                    toucher: _ordre.isEmpty ? null : _toucher,
+                  ),
+                ),
               ),
+              if (_filtres.isNotEmpty) SliverToBoxAdapter(child: _pastilles()),
+              if (_panne)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: _Message(
+                    titre: 'Pas de connexion',
+                    texte: 'Vérifiez votre réseau, puis réessayez.',
+                    bouton: Bouton('Réessayer', onTap: _charger),
+                  ),
+                )
+              else if (a == null)
+                const SliverToBoxAdapter(child: _Attente())
+              else if (!plein)
+                const SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: _Message(
+                    titre: 'Rien de prévu pour l’instant',
+                    texte: 'Les prochaines sorties arriveront ici.',
+                  ),
+                )
+              else
+                // Toutes les sorties sont mesurées : le calendrier peut viser n'importe laquelle.
+                SliverToBoxAdapter(child: _sorties(a)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _tete(bool plein) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Image.asset(
+              'assets/marque/logo.png',
+              height: 34,
+              semanticLabel: '8Tickets',
+            ),
+            if (plein)
               Appui(
-                label: 'Revenir au début',
+                label: 'Rechercher',
                 creux: .9,
-                onTap: _debut,
+                onTap: _chercher,
                 child: Container(
                   width: 44,
                   height: 44,
@@ -205,98 +323,203 @@ class _PageAgendaState extends State<PageAgenda> with WidgetsBindingObserver {
                     color: C.poudre,
                     shape: BoxShape.circle,
                   ),
-                  child: const Dessin(Icone.agenda),
+                  child: const Dessin(Icone.loupe, trait: 2.2),
                 ),
-              ),
-            ],
+              )
+            else
+              const SizedBox(height: 44),
+          ],
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+        child: Montee(
+          child: Text(
+            'Que faire ces\nprochains jours ?',
+            style: titre(29, hauteur: .98),
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
-          child: Montee(
-            child: Text(
-              'Que faire ces\nprochains jours ?',
-              style: titre(29, hauteur: .98),
-            ),
+      ),
+    ],
+  );
+
+  Widget _pastilles() => SingleChildScrollView(
+    scrollDirection: Axis.horizontal,
+    padding: const EdgeInsets.symmetric(horizontal: 16),
+    child: Row(
+      children: [
+        for (final f in [null, ..._filtres])
+          _Pastille(
+            f?.nom ?? 'Tout',
+            coeur: f?.coeur ?? false,
+            choisie: f?.nom == _filtre,
+            onTap: () => _filtrer(f?.nom),
           ),
-        ),
-        Ruban(
-          controller: _ruban,
-          evenements: _evenements,
-          choisi: _evenement?.jour,
-          toucher: _evenements.isEmpty ? null : _toucher,
-        ),
-        Expanded(child: _contenu()),
       ],
     ),
   );
 
-  Widget _contenu() {
-    if (_panne) {
-      return _Message(
-        titre: 'Pas de connexion',
-        texte: 'Vérifiez votre réseau, puis réessayez.',
-        bouton: Bouton('Réessayer', onTap: _charger),
-      );
-    }
-    final a = _agenda;
-    if (a == null) return const _Attente();
-    final bas = MediaQuery.paddingOf(context).bottom + 24;
-    return RefreshIndicator(
-      color: C.rouge,
-      backgroundColor: Colors.white,
-      onRefresh: _charger,
-      child: a.evenements.isEmpty
-          ? ListView(
-              children: const [
-                SizedBox(height: 60),
-                _Message(
-                  titre: 'Rien de prévu pour l’instant',
-                  texte: 'Les prochaines sorties arriveront ici.',
-                ),
-              ],
-            )
-          : NotificationListener<ScrollNotification>(
-              onNotification: _suivre,
-              // Toutes les sorties sont mesurées : le calendrier peut viser n'importe laquelle.
-              child: SingleChildScrollView(
-                controller: _liste,
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: EdgeInsets.fromLTRB(20, 6, 20, bas),
-                child: Column(
-                  children: [
-                    if (a.horsLigne)
-                      Container(
-                        width: double.infinity,
-                        margin: const EdgeInsets.only(bottom: 18),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 10,
-                        ),
-                        decoration: BoxDecoration(
-                          color: C.poudre,
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        child: Text(
-                          'Sans connexion : voici la liste de votre dernière visite.',
-                          style: texte(13.5),
-                        ),
-                      ),
-                    for (final (i, e) in a.evenements.indexed)
-                      Padding(
-                        key: _cles[i],
-                        padding: const EdgeInsets.only(bottom: 22),
-                        child: Montee(
-                          rang: i,
-                          child: Sortie(e, rang: i, ouvrir: () => _ouvrir(e)),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
+  Widget _sorties(Agenda a) => Padding(
+    padding: EdgeInsets.fromLTRB(
+      20,
+      12,
+      20,
+      MediaQuery.paddingOf(context).bottom + 24,
+    ),
+    child: Column(
+      children: [
+        if (a.horsLigne)
+          Container(
+            width: double.infinity,
+            margin: const EdgeInsets.only(bottom: 18),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: C.poudre,
+              borderRadius: BorderRadius.circular(14),
             ),
+            child: Text(
+              'Sans connexion : voici la liste de votre dernière visite.',
+              style: texte(13.5),
+            ),
+          ),
+        for (final (i, e) in _ordre.indexed)
+          Padding(
+            key: _cles.putIfAbsent(e.slug, GlobalKey.new),
+            padding: EdgeInsets.only(bottom: e == _une ? 24 : 16),
+            child: Montee(
+              rang: i,
+              child: e == _une
+                  ? CarteUne(e, favoris: _favoris, ouvrir: () => _ouvrir(e))
+                  : _datee(e, i),
+            ),
+          ),
+      ],
+    ),
+  );
+
+  /// Une sortie : la date à gauche, qui reste visible, et la carte à droite.
+  Widget _datee(Evenement e, int i) => IntrinsicHeight(
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(
+          width: 52,
+          child: Builder(
+            builder: (context) => Flow(
+              delegate: _DateCollee(Scrollable.of(context).position, context),
+              children: [BlocDate(e.jour)],
+            ),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: CarteSortie(
+            e,
+            rang: i,
+            favoris: _favoris,
+            ouvrir: () => _ouvrir(e),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _Pastille extends StatelessWidget {
+  const _Pastille(
+    this.nom, {
+    required this.choisie,
+    required this.coeur,
+    required this.onTap,
+  });
+  final String nom;
+  final bool choisie, coeur;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final encre = choisie ? Colors.white : C.vin;
+    return Appui(
+      choisi: choisie,
+      creux: .93,
+      onTap: onTap,
+      child: Container(
+        height: 48,
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
+        child: AnimatedContainer(
+          duration: Duration(milliseconds: calme(context) ? 0 : 300),
+          padding: const EdgeInsets.symmetric(horizontal: 15),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: choisie ? C.vin : C.poudre,
+            borderRadius: BorderRadius.circular(99),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (coeur) ...[
+                Dessin(
+                  Icone.coeur,
+                  taille: 16,
+                  couleur: choisie ? Colors.white : C.rouge,
+                  plein: true,
+                ),
+                const SizedBox(width: 7),
+              ],
+              Text(nom, style: texte(14, couleur: encre, gras: true)),
+            ],
+          ),
+        ),
+      ),
     );
   }
+}
+
+/// Le ruban collé en haut de la liste, qui s'affine quand on descend.
+class _RubanColle extends SliverPersistentHeaderDelegate {
+  const _RubanColle(this.ruban);
+  final Ruban ruban;
+
+  @override
+  double get maxExtent => 92;
+  @override
+  double get minExtent => Ruban.fin;
+
+  @override
+  Widget build(BuildContext context, double passe, bool dessus) =>
+      AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          boxShadow: [
+            BoxShadow(
+              color: dessus ? const Color(0x1F2A060C) : const Color(0x002A060C),
+              blurRadius: 18,
+              offset: const Offset(0, 8),
+            ),
+          ],
+        ),
+        child: ruban,
+      );
+
+  @override
+  bool shouldRebuild(_RubanColle avant) => true;
+}
+
+/// Un jour à afficher, ou une suite de jours vides réduite à des traits.
+class _Morceau {
+  _Morceau(this.jour, this.sorties, {this.vides = 0, required this.mois});
+  final DateTime jour;
+  final List<Evenement> sorties;
+  int vides;
+
+  /// Premier du mois à l'écran : le nom du mois le précède.
+  final bool mois;
+
+  double get largeur =>
+      (mois ? Ruban._mois + Ruban._ecart : 0) +
+      (vides > 0 ? vides * Ruban._trait : Ruban._jour) +
+      Ruban._ecart;
 }
 
 /// Le ruban des jours, d'aujourd'hui à la dernière sortie.
@@ -313,80 +536,134 @@ class Ruban extends StatelessWidget {
   final DateTime? choisi;
   final ValueChanged<DateTime>? toucher;
 
+  /// Hauteur une fois collé en haut.
+  static const fin = 68.0;
   static const _jour = 46.0, _mois = 22.0, _ecart = 6.0, _bord = 20.0;
-  static DateTime get aujourdhui {
-    final n = DateTime.now().toUtc();
-    return DateTime.utc(n.year, n.month, n.day);
+  static const _trait = 8.0;
+  static DateTime get aujourdhui => jourDe(DateTime.now());
+
+  static List<_Morceau> _morceaux(List<Evenement> evenements) {
+    final debut = aujourdhui, sorties = <DateTime, List<Evenement>>{};
+    for (final e in evenements) {
+      (sorties[e.jour] ??= []).add(e);
+    }
+    final fin = sorties.keys.fold(
+      debut.add(Duration(days: sorties.isEmpty ? 14 : 0)),
+      (a, b) => b.isAfter(a) ? b : a,
+    );
+    final l = <_Morceau>[];
+    for (var d = debut; !d.isAfter(fin); d = d.add(const Duration(days: 1))) {
+      final mois = d == debut || d.day == 1, s = sorties[d];
+      if (s != null || d == debut) {
+        l.add(_Morceau(d, s ?? const [], mois: mois));
+      } else if (mois || l.last.vides == 0) {
+        l.add(_Morceau(d, const [], vides: 1, mois: mois));
+      } else {
+        l.last.vides++;
+      }
+    }
+    return l;
   }
 
-  static bool _nouveauMois(DateTime d, int k) => k == 0 || d.day == 1;
-
   /// Milieu d'un jour dans le ruban.
-  static double position(DateTime jour) {
-    final debut = aujourdhui, n = jour.difference(debut).inDays;
+  static double position(List<Evenement> evenements, DateTime jour) {
     var x = _bord;
-    for (var k = 0; k <= n; k++) {
-      if (_nouveauMois(debut.add(Duration(days: k)), k)) x += _mois + _ecart;
-      if (k < n) x += _jour + _ecart;
+    for (final m in _morceaux(evenements)) {
+      if (m.jour == jour) {
+        return x + m.largeur - _ecart - _jour / 2;
+      }
+      x += m.largeur;
     }
-    return x + _jour / 2;
+    return x;
   }
 
   @override
-  Widget build(BuildContext context) {
-    final debut = aujourdhui, sorties = {for (final e in evenements) e.jour: e};
-    final n = evenements.isEmpty
-        ? 30
-        : max(30, evenements.last.jour.difference(debut).inDays + 8);
-    return SizedBox(
-      height: 90,
-      child: ListView.builder(
-        controller: controller,
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: _bord, vertical: 9),
-        clipBehavior: Clip.none,
-        itemCount: n,
-        itemBuilder: (context, k) {
-          final d = debut.add(Duration(days: k));
-          final jour = Padding(
-            padding: const EdgeInsets.only(right: _ecart),
-            child: _Jour(
-              d,
-              aujourdhui: k == 0,
-              choisi: d == choisi,
-              sortie: sorties[d],
-              toucher: toucher == null ? null : () => toucher!(d),
-            ),
-          );
-          if (!_nouveauMois(d, k)) return jour;
-          return Row(
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, c) => ListView(
+      controller: controller,
+      scrollDirection: Axis.horizontal,
+      padding: EdgeInsets.symmetric(
+        horizontal: _bord,
+        // De 9 à 5 pendant que le ruban s'affine.
+        vertical: 5 + 4 * ((c.maxHeight - fin) / (92 - fin)).clamp(0, 1),
+      ),
+      clipBehavior: Clip.none,
+      children: [
+        for (final m in _morceaux(evenements))
+          Row(
+            key: ValueKey(m.jour),
             children: [
-              Container(
-                width: _mois,
-                margin: const EdgeInsets.only(right: _ecart),
-                alignment: Alignment.center,
-                child: RotatedBox(
-                  quarterTurns: 3,
-                  child: FittedBox(
-                    child: Text(
-                      moisEntier(d).toUpperCase(),
-                      textScaler: TextScaler.noScaling,
-                      style: titre(
-                        13,
-                        couleur: C.rouge,
-                        hauteur: 1,
-                      ).copyWith(letterSpacing: 1),
+              if (m.mois)
+                Container(
+                  width: _mois,
+                  margin: const EdgeInsets.only(right: _ecart),
+                  alignment: Alignment.center,
+                  child: RotatedBox(
+                    quarterTurns: 3,
+                    child: FittedBox(
+                      child: Text(
+                        moisEntier(m.jour).toUpperCase(),
+                        textScaler: TextScaler.noScaling,
+                        style: titre(
+                          13,
+                          couleur: C.rouge,
+                          hauteur: 1,
+                        ).copyWith(letterSpacing: 1),
+                      ),
                     ),
                   ),
                 ),
-              ),
-              jour,
+              if (m.vides > 0)
+                Appui(
+                  label:
+                      'Rien pendant ${m.vides} ${m.vides > 1 ? 'jours' : 'jour'}, sortie suivante',
+                  onTap: toucher == null ? null : () => toucher!(m.jour),
+                  child: CustomPaint(
+                    size: Size(m.vides * _trait, double.infinity),
+                    painter: _Traits(m.jour, m.vides),
+                  ),
+                )
+              else
+                _Jour(
+                  m.jour,
+                  aujourdhui: m.jour == aujourdhui,
+                  choisi: m.jour == choisi,
+                  sorties: m.sorties,
+                  toucher: toucher == null ? null : () => toucher!(m.jour),
+                ),
+              const SizedBox(width: _ecart),
             ],
-          );
-        },
-      ),
-    );
+          ),
+      ],
+    ),
+  );
+}
+
+/// Les jours vides, un trait chacun ; plus haut et rosé le week-end.
+class _Traits extends CustomPainter {
+  const _Traits(this.debut, this.nombre);
+  final DateTime debut;
+  final int nombre;
+
+  @override
+  void paint(Canvas toile, Size s) {
+    for (var i = 0; i < nombre; i++) {
+      final fete = debut.add(Duration(days: i)).weekday >= DateTime.saturday,
+          x = (i + .5) * s.width / nombre,
+          h = fete ? 11.0 : 6.0;
+      toile.drawLine(
+        Offset(x, s.height / 2 - h),
+        Offset(x, s.height / 2 + h),
+        Paint()
+          ..color = fete ? C.rose : const Color(0x332A060C)
+          ..strokeWidth = 2
+          ..strokeCap = StrokeCap.round,
+      );
+    }
   }
+
+  @override
+  bool shouldRepaint(_Traits a) => a.debut != debut || a.nombre != nombre;
 }
 
 class _Jour extends StatelessWidget {
@@ -394,12 +671,12 @@ class _Jour extends StatelessWidget {
     this.jour, {
     required this.aujourdhui,
     required this.choisi,
-    required this.sortie,
+    required this.sorties,
     required this.toucher,
   });
   final DateTime jour;
   final bool aujourdhui, choisi;
-  final Evenement? sortie;
+  final List<Evenement> sorties;
   final VoidCallback? toucher;
 
   @override
@@ -409,277 +686,83 @@ class _Jour extends StatelessWidget {
         ? Colors.white
         : aujourdhui
         ? C.rouge
-        : sortie != null
-        ? C.vin
-        : const Color(0xA62A060C);
-    Widget dessin(Color point) => AnimatedContainer(
-      duration: duree,
-      curve: Curves.easeOut,
-      width: Ruban._jour,
+        : C.vin;
+    Widget point(Color c) => Container(
+      width: 7,
+      height: 7,
+      margin: const EdgeInsets.fromLTRB(1.5, 3, 1.5, 0),
       decoration: BoxDecoration(
-        color: choisi
-            ? C.rouge
-            : sortie != null
-            ? C.poudre
-            : const Color(0x00FCE8EB),
-        borderRadius: BorderRadius.circular(16),
-        border: aujourdhui && !choisi
-            ? Border.all(color: C.rouge, width: 1.5)
-            : null,
-        boxShadow: [
-          BoxShadow(
-            color: choisi ? const Color(0x44E31837) : const Color(0x00E31837),
-            blurRadius: 20,
-            offset: const Offset(0, 10),
-          ),
-        ],
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Text(
-            aujourdhui ? 'AUJ.' : jourLettre(jour).toUpperCase(),
-            textScaler: TextScaler.noScaling,
-            style: texte(11, couleur: couleur, gras: true),
-          ),
-          Text(
-            '${jour.day}',
-            textScaler: TextScaler.noScaling,
-            style: titre(19, couleur: couleur, hauteur: 1.15),
-          ),
-          Container(
-            width: 7,
-            height: 7,
-            margin: const EdgeInsets.only(top: 4),
-            decoration: BoxDecoration(
-              color: sortie == null
-                  ? Colors.transparent
-                  : choisi
-                  ? Colors.white
-                  : point,
-              shape: BoxShape.circle,
-            ),
-          ),
-        ],
+        color: choisi ? Colors.white : c,
+        shape: BoxShape.circle,
       ),
     );
     return Appui(
       label: [
         if (aujourdhui) 'Aujourd’hui',
         dateLongue(jour),
-        ?sortie?.nom,
+        for (final e in sorties) e.nom,
       ].join(', '),
       choisi: choisi,
       creux: .92,
       onTap: toucher,
-      child: AnimatedSlide(
-        offset: Offset(0, choisi ? -.03 : 0),
+      child: AnimatedScale(
+        scale: choisi ? 1.08 : 1,
         duration: duree,
         curve: ressort,
-        child: AnimatedScale(
-          scale: choisi ? 1.08 : 1,
+        child: AnimatedContainer(
           duration: duree,
-          curve: ressort,
-          child: sortie == null
-              ? dessin(Colors.transparent)
-              : AvecTeintes(
-                  sortie!,
-                  key: ValueKey(sortie!.slug),
-                  builder: (_, t) => dessin(t.accent),
-                ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Une sortie : la date à gauche, qui reste visible, et la carte à droite.
-class Sortie extends StatelessWidget {
-  const Sortie(
-    this.evenement, {
-    super.key,
-    required this.rang,
-    required this.ouvrir,
-  });
-  final Evenement evenement;
-  final int rang;
-  final VoidCallback ouvrir;
-
-  @override
-  Widget build(BuildContext context) {
-    final e = evenement;
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SizedBox(
-            width: 52,
-            child: Flow(
-              delegate: _DateCollee(Scrollable.of(context).position, context),
-              children: [BlocDate(e.jour)],
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Appui(
-              label:
-                  '${e.nom}, ${dateLongue(e.jour)} à ${heure(e.debut)}, ${e.lieu}',
-              onTap: ouvrir,
-              child: AvecTeintes(
-                e,
-                key: ValueKey(e.slug),
-                builder: (_, t) =>
-                    _carte(e, t.fond, MediaQuery.sizeOf(context).width),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _carte(Evenement e, Color fond, double largeur) => Container(
-    clipBehavior: Clip.antiAlias,
-    decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(24),
-      boxShadow: const [
-        BoxShadow(color: Color(0x1A2A060C), spreadRadius: 1),
-        BoxShadow(
-          color: Color(0x142A060C),
-          blurRadius: 26,
-          offset: Offset(0, 12),
-        ),
-      ],
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        AnimatedContainer(
-          duration: const Duration(milliseconds: 400),
-          padding: const EdgeInsets.all(14),
-          alignment: Alignment.center,
+          curve: Curves.easeOut,
+          width: Ruban._jour,
           decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: const Alignment(-.4, -1),
-              end: const Alignment(.6, 2),
-              colors: [fond, C.nuit],
-            ),
-          ),
-          child: VolAffiche(
-            e,
-            child: Affiche(
-              e,
-              // Écran, moins les marges, la date et le cadre de l'affiche.
-              largeur: largeur - 40 - 64 - 28,
-              hauteur: 190,
-              depart: (rang * .23) % 1,
-            ),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 10, 10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '${e.genre} · ${heure(e.debut)}',
-                style: texte(12, couleur: C.doux, gras: true),
-              ),
-              const SizedBox(height: 3),
-              Text(e.nom, style: titre(20)),
-              const SizedBox(height: 4),
-              Text(
-                '${e.lieu}, ${e.commune}',
-                style: texte(13.5, couleur: C.doux, hauteur: 1.3),
-              ),
-              const SizedBox(height: 4),
-              Row(
-                children: [
-                  Expanded(child: PrixDes(e)),
-                  Container(
-                    width: 44,
-                    height: 44,
-                    alignment: Alignment.center,
-                    decoration: const BoxDecoration(
-                      color: C.rouge,
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Dessin(
-                      Icone.fleche,
-                      taille: 20,
-                      couleur: Colors.white,
-                      trait: 2.4,
-                    ),
-                  ),
-                ],
+            color: choisi
+                ? C.rouge
+                : sorties.isNotEmpty
+                ? C.poudre
+                : const Color(0x00FCE8EB),
+            borderRadius: BorderRadius.circular(16),
+            border: aujourdhui && !choisi
+                ? Border.all(color: C.rouge, width: 1.5)
+                : null,
+            boxShadow: [
+              BoxShadow(
+                color: choisi
+                    ? const Color(0x44E31837)
+                    : const Color(0x00E31837),
+                blurRadius: 16,
+                offset: const Offset(0, 6),
               ),
             ],
           ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                aujourdhui ? 'AUJ.' : jourLettre(jour).toUpperCase(),
+                textScaler: TextScaler.noScaling,
+                style: texte(11, couleur: couleur, gras: true, hauteur: 1.25),
+              ),
+              Text(
+                '${jour.day}',
+                textScaler: TextScaler.noScaling,
+                style: titre(19, couleur: couleur, hauteur: 1.1),
+              ),
+              // Un point par sortie, aux couleurs de son affiche.
+              if (sorties.isNotEmpty)
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    for (final e in sorties.take(3))
+                      AvecTeintes(
+                        e,
+                        key: ValueKey(e.slug),
+                        builder: (_, t) => point(t.accent),
+                      ),
+                  ],
+                ),
+            ],
+          ),
         ),
-      ],
-    ),
-  );
-}
-
-/// « dès 8 000 F », « Gratuit » ou « Vente fermée ».
-class PrixDes extends StatelessWidget {
-  const PrixDes(this.evenement, {super.key});
-  final Evenement evenement;
-
-  @override
-  Widget build(BuildContext context) {
-    final e = evenement;
-    if (e.prixMin == 0) return Text('Gratuit', style: titre(16));
-    return Text.rich(
-      TextSpan(
-        text: 'dès ',
-        style: texte(13, couleur: C.doux),
-        children: [
-          TextSpan(text: francs(e.prixMin), style: titre(16)),
-          if (!e.venteOuverte)
-            TextSpan(
-              text: '\nVente fermée',
-              style: texte(12.5, couleur: C.doux, gras: true),
-            ),
-        ],
       ),
-    );
-  }
-}
-
-class BlocDate extends StatelessWidget {
-  const BlocDate(this.jour, {super.key, this.inverse = false});
-  final DateTime jour;
-  final bool inverse;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = inverse ? const Color(0xDDFFFFFF) : null;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          '${jour.day}',
-          style: titre(
-            inverse ? 32 : 36,
-            couleur: inverse ? Colors.white : C.vin,
-            hauteur: 1,
-          ),
-        ),
-        Text(
-          mois(jour).toUpperCase(),
-          maxLines: 1,
-          style: texte(
-            13,
-            couleur: c ?? C.rouge,
-            gras: true,
-            hauteur: 1.2,
-            espace: .8,
-          ),
-        ),
-        Text(jourCourt(jour), style: texte(12, couleur: c ?? C.doux)),
-      ],
     );
   }
 }
@@ -708,7 +791,7 @@ class _DateCollee extends FlowDelegate {
       0,
       transform: Matrix4.translationValues(
         0,
-        (6 - y).clamp(6.0, max(6.0, reste)),
+        (Ruban.fin + 10 - y).clamp(6.0, max(6.0, reste)),
         0,
       ),
     );
@@ -728,23 +811,26 @@ class _Attente extends StatelessWidget {
     child: Boucle(
       secondes: 1,
       dessine: (k, enfant) => Opacity(opacity: .45 + .55 * k, child: enfant),
-      child: ListView(
-        physics: const NeverScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
-        children: [
-          for (var i = 0; i < 2; i++)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 22),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _bloc(52, 64, 14),
-                  const SizedBox(width: 12),
-                  Expanded(child: _bloc(double.infinity, 330, 24)),
-                ],
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 60, 20, 0),
+        child: Column(
+          children: [
+            _bloc(double.infinity, 380, 28),
+            const SizedBox(height: 24),
+            for (var i = 0; i < 2; i++)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 22),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _bloc(52, 64, 14),
+                    const SizedBox(width: 12),
+                    Expanded(child: _bloc(double.infinity, 150, 22)),
+                  ],
+                ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     ),
   );

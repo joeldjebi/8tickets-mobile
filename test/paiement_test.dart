@@ -706,6 +706,18 @@ void main() {
     expect(l[2].ou, 'Placement libre');
   });
 
+  test('le nom de l’opérateur se masque sur demande', () {
+    Moyen m([Map<String, dynamic> plus = const {}]) => Moyen.lire({
+      'code': 'wave',
+      'name': 'Wave',
+      'provider': 'X',
+      'test': false,
+      ...plus,
+    });
+    expect(m().libelle, isTrue);
+    expect(m({'showLabel': false}).libelle, isFalse);
+  });
+
   test('les noms de places du billet', () {
     (String, String) ou(String id) =>
         Siege.lire({'id': id, 'category': 'Or'}).ou;

@@ -46,6 +46,10 @@ enum Icone {
   soleil(
     '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/>',
   ),
+  loupe('<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>'),
+  coeur(
+    '<path d="M12 20.5S3.5 15.6 3.5 9.4A4.7 4.7 0 0 1 12 6.7a4.7 4.7 0 0 1 8.5 2.7c0 6.2-8.5 11.1-8.5 11.1Z"/>',
+  ),
   coche('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
   horsLigne(
     '<path d="M2 8.5a15 15 0 0 1 20 0M5 12a10 10 0 0 1 14 0M8.5 15.5a5 5 0 0 1 7 0"/><path d="M3 3l18 18"/>',
@@ -62,14 +66,16 @@ class Dessin extends StatelessWidget {
     this.taille = 22,
     this.couleur = C.rouge,
     this.trait = 1.9,
+    this.plein = false,
   });
   final Icone icone;
+  final bool plein;
   final double taille, trait;
   final Color couleur;
 
   @override
   Widget build(BuildContext context) => SvgPicture.string(
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="$trait" stroke-linecap="round" stroke-linejoin="round">${icone.trace}</svg>',
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="${plein ? '#000' : 'none'}" stroke="#000" stroke-width="$trait" stroke-linecap="round" stroke-linejoin="round">${icone.trace}</svg>',
     width: taille,
     height: taille,
     colorFilter: ColorFilter.mode(couleur, BlendMode.srcIn),
