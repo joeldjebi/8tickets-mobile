@@ -70,12 +70,17 @@ class _PagePrestataireState extends State<PagePrestataire>
   late final WebViewController _web;
   Timer? _releve;
   bool _charge = true, _panne = false, _fini = false, _demande = false;
+
+  /// L'acheteur revient d'une autre app : il attend une réponse, pas une page qui tourne.
+  bool _revenu = false;
   late String _hote = widget.adresse.host;
 
   /// Retour de Wave ou d'Orange Money : le paiement est peut-être déjà passé.
   @override
   void didChangeAppLifecycleState(AppLifecycleState etat) {
-    if (etat == AppLifecycleState.resumed) unawaited(_verifier());
+    if (etat != AppLifecycleState.resumed || _fini) return;
+    setState(() => _revenu = true);
+    unawaited(_verifier());
   }
 
   @override
@@ -253,6 +258,33 @@ class _PagePrestataireState extends State<PagePrestataire>
               height: 3,
               child: _charge ? const Navette(hauteur: 3) : null,
             ),
+            if (_revenu)
+              Semantics(
+                liveRegion: true,
+                child: Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: C.poudre,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Nous vérifions votre paiement',
+                        style: texte(15, gras: true),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        'Si vous avez validé, ne payez pas une deuxième fois : votre billet s’affichera tout seul.',
+                        style: texte(13.5, couleur: C.doux),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             Expanded(
               child: _panne
                   ? Center(
