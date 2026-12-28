@@ -124,8 +124,16 @@ class PageAgendaState extends State<PageAgenda> with WidgetsBindingObserver {
   void _rappelTouche() {
     final slug = _favoris.touche.value, a = _agenda;
     if (slug == null || a == null || !mounted) return;
-    _favoris.touche.value = null;
     final e = a.evenements.where((e) => e.slug == slug).firstOrNull;
+    // Une sortie toute neuve n'est pas dans une liste déjà ancienne : on la relit d'abord.
+    final lu = _lu;
+    if (e == null &&
+        lu != null &&
+        DateTime.now().difference(lu) > const Duration(seconds: 10)) {
+      unawaited(_charger());
+      return;
+    }
+    _favoris.touche.value = null;
     if (e != null) _ouvrir(e);
   }
 

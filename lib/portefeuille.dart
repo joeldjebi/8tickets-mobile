@@ -209,7 +209,7 @@ class Portefeuille extends ChangeNotifier {
           a,
     ];
     if (suivis.isEmpty) return;
-    final adresse = await push.ouvrir(change: () => unawaited(prevenir()))
+    final adresse = await push.ouvrir(change: _service.adresseChangee)
         ? await push.adresse()
         : null;
     if (adresse == null) return;

@@ -10,6 +10,7 @@ import 'commande.dart';
 import 'essai.dart';
 import 'evenement.dart';
 import 'favoris.dart';
+import 'nouveautes.dart';
 import 'portefeuille.dart';
 import 'push.dart';
 
@@ -74,6 +75,7 @@ class Service {
   final Push? push;
   final http.Client _client;
   late final portefeuille = Portefeuille(this);
+  late final nouveautes = Nouveautes(this);
   final Favoris favoris;
   static const _cle = 'agenda';
 
@@ -181,6 +183,18 @@ class Service {
   /// Donne l'adresse de ce téléphone, pour les messages de cette commande.
   Future<void> prevenir(String jeton, String adresse, String plateforme) =>
       _post('orders/$jeton/push', {'token': adresse, 'platform': plateforme});
+
+  /// L'adresse de ce téléphone a changé : le site doit connaître la nouvelle.
+  void adresseChangee() {
+    unawaited(portefeuille.prevenir());
+    unawaited(nouveautes.synchroniser());
+  }
+
+  /// Ce téléphone veut les nouveautés, ou n'en veut plus.
+  Future<void> suivreNouveautes(String adresse, String plateforme) =>
+      _post('news', {'token': adresse, 'platform': plateforme});
+  Future<void> quitterNouveautes(String adresse) =>
+      _post('news/off', {'token': adresse});
 
   // ---------- Billets renforcés ----------
   /// Met les billets sur ce téléphone. Un autre les porte déjà : il faut le code reçu par e-mail.

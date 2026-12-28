@@ -32,11 +32,13 @@ String nomDe(String cle) =>
 
 /// Le téléphone, sans Apple ni Google.
 class FausseCloche extends Cloche {
+  FausseCloche({this.accord = true});
+  final bool accord;
   int demandes = 0;
   @override
   Future<bool> demander() async {
     demandes++;
-    return true;
+    return accord;
   }
 
   @override
@@ -126,6 +128,9 @@ class Site {
     http.Response dit(Object? j, [int code = 200]) =>
         http.Response.bytes(utf8.encode(jsonEncode(j)), code);
     final p = r.url.path;
+    if (p.endsWith('/news') || p.endsWith('/news/off')) {
+      return dit({'ok': true});
+    }
     if (p.endsWith('/events')) return dit([evenement]);
     if (p.endsWith('/seats')) {
       return dit({
@@ -910,6 +915,89 @@ void main() {
     await p.prevenir();
     expect(donnees(), hasLength(2));
     expect(donnees().last['token'], 'ADRESSE-2');
+  });
+
+  test('messages : ce qu’un message touché ouvre', () {
+    expect(cible({'canal': 'billets', 'billet': 'abc'}), 'billet:abc');
+    expect(cible({'canal': 'nouveautes', 'sortie': 'jazz'}), 'jazz');
+    expect(cible({'canal': 'nouveautes'}), isNull);
+    expect(cible({'billet': '', 'sortie': ''}), isNull);
+    final c = Cloche();
+    c.aller('billet:abc');
+    expect((c.billet.value, c.touche.value), ('abc', null));
+  });
+
+  test(
+    'nouveautés : éteintes au départ, puis dites au site une fois',
+    () async {
+      final site = Site();
+      final push = FauxPush();
+      final client = MockClient(site.repond);
+      final s = Service(client, FausseCloche(), push);
+      List<(String, Object?)> dites() => [
+        for (final r in site.recues)
+          if (r.url.path.contains('/news'))
+            (r.url.path.split('/api/').last, jsonDecode(r.body)['token']),
+      ];
+      final n = s.nouveautes;
+      await n.synchroniser();
+      expect(n.active, isFalse);
+      expect(dites(), isEmpty);
+      // Sans réseau : le choix est gardé, le site l'apprendra plus tard.
+      site.coupe = true;
+      expect(await n.basculer(), isTrue);
+      await n.synchroniser();
+      site.coupe = false;
+      site.recues.clear();
+      await n.synchroniser();
+      await n.synchroniser();
+      expect(dites(), [('news', 'ADRESSE-1')]);
+      // Nouvelle adresse.
+      push.donnee = 'ADRESSE-2';
+      push.change!();
+      await n.synchroniser();
+      expect(dites().last, ('news', 'ADRESSE-2'));
+      // L'app rouverte se souvient du choix, et l'arrêt attend aussi le réseau.
+      final autre = Service(client, FausseCloche(), push).nouveautes;
+      await autre.synchroniser();
+      expect(autre.active, isTrue);
+      expect(dites(), hasLength(2));
+      site.coupe = true;
+      await autre.basculer();
+      await autre.synchroniser();
+      expect(autre.active, isFalse);
+      site.coupe = false;
+      site.recues.clear();
+      await autre.synchroniser();
+      await autre.synchroniser();
+      expect(dites(), [('news/off', 'ADRESSE-2')]);
+    },
+  );
+
+  testWidgets('nouveautés : le réglage est dans « Mes billets »', (t) async {
+    ecran(t);
+    for (final accord in [false, true]) {
+      SharedPreferences.setMockInitialValues({});
+      final s = Service(
+        MockClient(Site().repond),
+        FausseCloche(accord: accord),
+        FauxPush(),
+      );
+      await t.pumpWidget(App(key: UniqueKey(), service: s));
+      await passe(t);
+      await t.tap(find.text('Mes billets').last);
+      await passe(t);
+      expect(s.nouveautes.active, isFalse);
+      await t.tap(find.text('Recevoir les nouveautés'));
+      await passe(t);
+      expect(s.nouveautes.active, accord);
+      expect(
+        find.textContaining('réglages du téléphone'),
+        accord ? findsNothing : findsOneWidget,
+      );
+      await t.pump(const Duration(seconds: 4));
+    }
+    await t.pumpWidget(const SizedBox());
   });
 
   testWidgets('messages : toucher un message ouvre son billet', (t) async {

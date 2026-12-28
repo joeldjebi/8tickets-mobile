@@ -8,6 +8,7 @@ import 'agenda.dart';
 import 'billet.dart';
 import 'briques.dart';
 import 'evenement.dart';
+import 'nouveautes.dart';
 import 'portefeuille.dart';
 import 'push.dart';
 import 'retrouver.dart';
@@ -27,16 +28,21 @@ class Accueil extends StatefulWidget {
 class _AccueilState extends State<Accueil> {
   late final Portefeuille _p = widget.service.portefeuille;
   final _cleAgenda = GlobalKey<PageAgendaState>();
-  late final _reveil = AppLifecycleListener(onResume: _p.reprendre);
+  late final _reveil = AppLifecycleListener(onResume: _reprendre);
 
   @override
   void initState() {
     super.initState();
     _reveil;
-    _p.reprendre();
+    _reprendre();
     _p.addListener(_messageTouche);
     widget.service.cloche.billet.addListener(_messageTouche);
     _messageTouche();
+  }
+
+  void _reprendre() {
+    _p.reprendre();
+    widget.service.nouveautes.synchroniser();
   }
 
   /// Un message du site a été touché : on ouvre son billet, dès qu'il est lu.
@@ -333,6 +339,7 @@ class PageBillets extends StatelessWidget {
                   onTap: () => _retrouver(context),
                 ),
                 const SizedBox(height: 10),
+                ChoixNouveautes(service.nouveautes),
                 const Center(child: LiensLegaux()),
               ],
             ),
@@ -419,45 +426,54 @@ class PageBillets extends StatelessWidget {
     );
   }
 
-  Widget _vide(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('Mes billets', style: titre(34, hauteur: 1)),
-        Expanded(
-          child: Center(
-            child: SingleChildScrollView(
-              child: Column(
-                children: [
-                  const Dessin(Icone.billet, taille: 56, trait: 1.4),
-                  const SizedBox(height: 14),
-                  Text('Pas encore de billet', style: titre(22)),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Vos places achetées apparaîtront ici.',
-                    textAlign: TextAlign.center,
-                    style: texte(15, couleur: C.doux),
-                  ),
-                  const SizedBox(height: 22),
-                  Bouton(
-                    'Voir l’agenda',
-                    onTap: () => portefeuille.onglet.value = 0,
-                  ),
-                  const SizedBox(height: 10),
-                  Bouton(
-                    'Retrouver mes billets',
-                    clair: true,
-                    onTap: () => _retrouver(context),
-                  ),
-                ],
+  /// Tout défile ensemble : sur un petit téléphone, rien ne s'écrase.
+  Widget _vide(BuildContext context) => CustomScrollView(
+    slivers: [
+      SliverPadding(
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+        sliver: SliverFillRemaining(
+          hasScrollBody: false,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Mes billets', style: titre(34, hauteur: 1)),
+              const SizedBox(height: 14),
+              const Spacer(),
+              Center(
+                child: Column(
+                  children: [
+                    const Dessin(Icone.billet, taille: 56, trait: 1.4),
+                    const SizedBox(height: 14),
+                    Text('Pas encore de billet', style: titre(22)),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Vos places achetées apparaîtront ici.',
+                      textAlign: TextAlign.center,
+                      style: texte(15, couleur: C.doux),
+                    ),
+                    const SizedBox(height: 22),
+                    Bouton(
+                      'Voir l’agenda',
+                      onTap: () => portefeuille.onglet.value = 0,
+                    ),
+                    const SizedBox(height: 10),
+                    Bouton(
+                      'Retrouver mes billets',
+                      clair: true,
+                      onTap: () => _retrouver(context),
+                    ),
+                  ],
+                ),
               ),
-            ),
+              const Spacer(),
+              const SizedBox(height: 14),
+              ChoixNouveautes(service.nouveautes),
+              const Center(child: LiensLegaux()),
+              SizedBox(height: MediaQuery.paddingOf(context).bottom + 24),
+            ],
           ),
         ),
-        const Center(child: LiensLegaux()),
-        const SizedBox(height: 90),
-      ],
-    ),
+      ),
+    ],
   );
 }

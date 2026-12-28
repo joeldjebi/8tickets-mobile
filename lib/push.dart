@@ -12,7 +12,15 @@ import 'favoris.dart';
 String repere(String jeton) =>
     sha256.convert(utf8.encode(jeton)).toString().substring(0, 16);
 
-/// Les messages envoyés par le site : billets prêts, QR code arrivé, date changée.
+/// Ce qu'un message ouvre quand on le touche : un billet, une sortie, ou l'app seulement.
+String? cible(Map<String, dynamic> data) => switch (data) {
+  {'billet': final String b} when b.isNotEmpty => '${Cloche.prefixeBillet}$b',
+  {'sortie': final String s} when s.isNotEmpty => s,
+  _ => null,
+};
+
+/// Les messages envoyés par le site : billets prêts, QR code arrivé,
+/// date changée, et les nouveautés pour qui les a demandées.
 /// Sans Firebase (mode essai, vieux téléphone), l'app marche pareil, en silence.
 class Push {
   Push(this._cloche);
@@ -47,7 +55,8 @@ class Push {
               _cloche.montrer(
                 n.title ?? '',
                 n.body ?? '',
-                '${r.data['billet'] ?? ''}',
+                cible: cible(r.data),
+                nouveaute: r.data['canal'] == 'nouveautes',
               ),
             );
           }
@@ -63,8 +72,8 @@ class Push {
   }
 
   void _touche(RemoteMessage r) {
-    final b = r.data['billet'];
-    if (b is String && b.isNotEmpty) _cloche.billet.value = b;
+    final c = cible(r.data);
+    if (c != null) _cloche.aller(c);
   }
 
   /// Adresse de ce téléphone ; rien tant qu'Apple ou Google ne l'a pas donnée.

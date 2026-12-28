@@ -104,15 +104,16 @@ class Cloche {
   final billet = ValueNotifier<String?>(null);
   Future<bool>? _pret;
 
-  void _aller(String? cible) {
-    if (cible != null && cible.startsWith(_billet)) {
-      billet.value = cible.substring(_billet.length);
+  /// Ouvre ce qu'une notification désigne.
+  void aller(String? cible) {
+    if (cible != null && cible.startsWith(prefixeBillet)) {
+      billet.value = cible.substring(prefixeBillet.length);
     } else {
       touche.value = cible;
     }
   }
 
-  static const _billet = 'billet:';
+  static const prefixeBillet = 'billet:';
   static const _canalBillets = AndroidNotificationChannel(
     'billets',
     'Vos billets',
@@ -120,31 +121,44 @@ class Cloche {
     importance: Importance.high,
   );
 
+  static const _canalNouveautes = AndroidNotificationChannel(
+    'nouveautes',
+    'Nouveautés',
+    description: 'Nouvelles sorties et offres, si vous les avez demandées.',
+  );
+
   /// Android range chaque message dans une catégorie, à créer d'avance.
   Future<void> preparer() async {
     if (!await _ouvrir()) return;
-    await _module
+    final android = _module
         .resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin
-        >()
-        ?.createNotificationChannel(_canalBillets);
+        >();
+    await android?.createNotificationChannel(_canalBillets);
+    await android?.createNotificationChannel(_canalNouveautes);
   }
 
   /// Montre tout de suite un message du site.
-  Future<void> montrer(String titre, String texte, String repere) async {
+  Future<void> montrer(
+    String titre,
+    String texte, {
+    String? cible,
+    bool nouveaute = false,
+  }) async {
     if (!await _ouvrir()) return;
+    final canal = nouveaute ? _canalNouveautes : _canalBillets;
     await _module.show(
       // Hors des numéros des rappels.
-      id: 1000 + (repere + titre).hashCode % 100000,
+      id: 1000 + '$cible$titre'.hashCode % 100000,
       title: titre,
       body: texte,
-      payload: '$_billet$repere',
+      payload: cible,
       notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
-          _canalBillets.id,
-          _canalBillets.name,
-          importance: Importance.high,
-          priority: Priority.high,
+          canal.id,
+          canal.name,
+          importance: canal.importance,
+          priority: nouveaute ? Priority.defaultPriority : Priority.high,
           color: const Color(0xFFE31837),
         ),
       ),
@@ -163,11 +177,11 @@ class Cloche {
             requestSoundPermission: false,
           ),
         ),
-        onDidReceiveNotificationResponse: (r) => _aller(r.payload),
+        onDidReceiveNotificationResponse: (r) => aller(r.payload),
       );
       final d = await _module.getNotificationAppLaunchDetails();
       if (d?.didNotificationLaunchApp ?? false) {
-        _aller(d!.notificationResponse?.payload);
+        aller(d!.notificationResponse?.payload);
       }
       return true;
     } catch (_) {
