@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'cle.dart';
 import 'commande.dart';
 import 'evenement.dart';
 import 'service.dart';
@@ -22,6 +23,7 @@ class Portefeuille extends ChangeNotifier {
   Portefeuille(this._service);
   final Service _service;
   static const _cle = essai ? 'commandes-essai' : 'commandes';
+  static const _cleHorloge = 'horloge';
 
   final _achats = <String, Achat>{};
   Future<void>? _lecture;
@@ -52,6 +54,10 @@ class Portefeuille extends ChangeNotifier {
   Future<void> charger() => _lecture ??= _charger();
   Future<void> _charger() async {
     final garde = await SharedPreferences.getInstance();
+    // Sans réseau à l'entrée, l'écart d'horloge de la dernière fois sert encore.
+    if (Horloge.decalage == Duration.zero) {
+      Horloge.decalage = Duration(milliseconds: garde.getInt(_cleHorloge) ?? 0);
+    }
     for (final t in garde.getStringList(_cle) ?? const <String>[]) {
       try {
         final j = jsonDecode(t) as Map<String, dynamic>;
@@ -77,7 +83,13 @@ class Portefeuille extends ChangeNotifier {
 
   /// Ramène sur ce téléphone les billets que le code reçu par e-mail donne le droit de voir.
   Future<List<Achat>> retrouver(String demande, String code) async {
-    final jetons = await _service.ouvrirRecherche(demande, code);
+    // Retrouvés ici, les billets renforcés quittent l'ancien téléphone.
+    final cle = await Cle.laCle();
+    final jetons = await _service.ouvrirRecherche(
+      demande,
+      code,
+      cle: cle?.publique,
+    );
     final l = <Achat>[];
     Object? panne;
     // Le code ne sert qu'une fois : un billet qui échoue ne doit pas perdre les autres.
@@ -101,6 +113,7 @@ class Portefeuille extends ChangeNotifier {
   Future<void> _ecrire() async {
     notifyListeners();
     final garde = await SharedPreferences.getInstance();
+    await garde.setInt(_cleHorloge, Horloge.decalage.inMilliseconds);
     await garde.setStringList(_cle, [
       for (final a in _achats.values)
         jsonEncode({
@@ -127,18 +140,54 @@ class Portefeuille extends ChangeNotifier {
   }
 
   /// Demande au site si l'agent a scanné ces billets. Rien si rien n'a changé.
-  Future<Commande?> relireEntrees(Evenement e, Commande c) async {
-    final heures = await _service.entrees(c.jeton);
-    if (heures.length != c.sieges.length) return null;
-    final neuve = c.avecEntrees(heures);
-    var pareil = true;
-    for (final (i, s) in neuve.sieges.indexed) {
-      pareil &= s.entree == c.sieges[i].entree;
-    }
-    if (pareil) return null;
+  Future<Commande?> relire(Evenement e, Commande c) async =>
+      _retenir(e, c, await _service.etat(c.jeton));
+
+  /// Garde ce que le site vient de dire de ces billets.
+  Future<Commande?> _retenir(
+    Evenement e,
+    Commande c,
+    Map<String, dynamic> etat,
+  ) async {
+    if ((etat['tickets'] as List).length != c.sieges.length) return null;
+    // Le super admin a changé le type de billets : la commande est à relire en entier.
+    final base = (etat['secured'] ?? false) == c.renforce
+        ? c
+        : await _service.commande(c.jeton);
+    final neuve = base.avecEtat(etat);
+    if (jsonEncode(neuve.json) == jsonEncode(c.json)) return null;
     await garder(e, neuve);
     return neuve;
   }
+
+  // ---------- Billets renforcés ----------
+  Future<Commande?> installer(
+    Evenement e,
+    Commande c,
+    Cle cle, {
+    String? demande,
+    String? code,
+  }) async => _retenir(
+    e,
+    c,
+    await _service.installer(c.jeton, cle, demande: demande, code: code),
+  );
+  Future<(String, String)> demanderCode(Commande c) =>
+      _service.demanderCode(c.jeton);
+  Future<Commande?> envoyer(
+    Evenement e,
+    Commande c,
+    Cle cle,
+    Siege s,
+    String email,
+  ) async =>
+      _retenir(e, c, await _service.envoyer(c.jeton, cle, s.ref!, email));
+  Future<Commande?> reprendreEnvoi(
+    Evenement e,
+    Commande c,
+    Cle cle,
+    Siege s,
+  ) async => _retenir(e, c, await _service.reprendre(c.jeton, cle, s.ref!));
 
   bool _reprise = false;
 

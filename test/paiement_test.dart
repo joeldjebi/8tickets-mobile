@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,7 +9,9 @@ import 'package:http/testing.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:mobile_tickets/billet.dart';
 import 'package:mobile_tickets/briques.dart';
+import 'package:mobile_tickets/cle.dart';
 import 'package:mobile_tickets/commande.dart';
+import 'package:mobile_tickets/ecran.dart';
 import 'package:mobile_tickets/essai.dart';
 import 'package:mobile_tickets/evenement.dart';
 import 'package:mobile_tickets/main.dart';
@@ -19,6 +22,11 @@ import 'package:mobile_tickets/service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'agenda_test.dart' show sortie;
+
+final signes = <String>[];
+
+String nomDe(String cle) =>
+    sha256.convert(utf8.encode(cle)).toString().substring(0, 16);
 
 /// Le site, tel que l'app le voit : une seule commande à la fois.
 class Site {
@@ -31,6 +39,25 @@ class Site {
   bool echec = false;
   int restent = 600;
   List<String?> entrees = [null, null];
+
+  // Billets renforcés.
+  bool renforce = false;
+  String? porteur, revele;
+  final envois = <String, Map<String, Object?>>{};
+  static const refs = ['00112233445566a1', '00112233445566a2'];
+
+  Map<String, Object?> _etat() => {
+    'secured': renforce,
+    if (renforce) ...{
+      'now': DateTime.now().toUtc().toIso8601String(),
+      'revealAt': revele,
+      'device': porteur,
+    },
+    'tickets': [
+      for (final (i, h) in entrees.indexed)
+        {'usedAt': h, 'ref': refs[i], 'sent': envois[refs[i]]},
+    ],
+  };
   late final evenement = sortie(
     'Lagune Jazz',
     20,
@@ -47,13 +74,17 @@ class Site {
     'totalXof': gratuit ? 0 : 30000,
     'failed': echec,
     'emailRequired': emailExige,
+    if (renforce) ...{'secured': true, 'revealAt': revele, 'device': porteur},
     'seats': [
       for (final n in [1, 2])
         {
           'id': 'Libre A/$n',
           'category': 'Catégorie 0',
           'priceXof': gratuit ? 0 : 15000,
-          if (statut == 'paid') ...{
+          if (statut == 'paid' && renforce) ...{
+            'ref': refs[n - 1],
+            'sent': envois[refs[n - 1]],
+          } else if (statut == 'paid') ...{
             'code': '8TABCDEFGHJKLMNPQRSTUVWX$n',
             'qr': 'M0 0h1v1h-1ZM24 0h1v1h-1ZM0 24h1v1h-1Z',
           },
@@ -113,11 +144,30 @@ class Site {
       });
     }
     if (p.endsWith('/tickets/screen')) {
-      return dit({
-        'tickets': [
-          for (final h in entrees) {'usedAt': h},
-        ],
-      });
+      return dit(_etat());
+    }
+    if (p.endsWith('/device/code')) {
+      return dit({'id': 'CHANGE', 'sentTo': 'a•••@essai.test'});
+    }
+    if (p.endsWith('/device')) {
+      final j = jsonDecode(r.body) as Map;
+      if (porteur != null && j['code'] != '123456') {
+        return dit({'message': 'Ce code n’est pas le bon.'}, 400);
+      }
+      porteur = nomDe(j['key'] as String);
+      return dit(_etat());
+    }
+    if (p.endsWith('/send')) {
+      final j = jsonDecode(r.body) as Map;
+      envois[j['ref'] as String] = {
+        'to': 'k•••@essai.test',
+        'canTakeBack': true,
+      };
+      return dit(_etat());
+    }
+    if (p.endsWith('/take-back')) {
+      envois.remove((jsonDecode(r.body) as Map)['ref']);
+      return dit(_etat());
     }
     if (p.endsWith('/orders')) {
       return refusReserver != null
@@ -135,7 +185,24 @@ class Site {
 
 void main() {
   setUpAll(() => initializeDateFormatting('fr'));
-  setUp(() => SharedPreferences.setMockInitialValues({}));
+  const canalCle = MethodChannel('8tickets/cle');
+
+  /// Un téléphone sans vraie puce : sa clé et ses signatures sont inventées.
+  void telephone(String? cle) {
+    Cle.oublier();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(canalCle, (a) async {
+          if (a.method == 'publique') return cle;
+          signes.add(a.arguments as String);
+          return Uint8List(64);
+        });
+  }
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    signes.clear();
+    telephone(null);
+  });
 
   void ecran(
     WidgetTester t, {
@@ -606,6 +673,132 @@ void main() {
     expect(find.text('Marche sans connexion'), findsOneWidget);
   });
 
+  /// Ouvre un billet renforcé rangé sur ce téléphone.
+  Future<void> ouvrirRenforce(WidgetTester t, Site site) async {
+    site.renforce = true;
+    await avecBillets(t, site, [3]);
+    await t.tap(find.text('Sortie 3'));
+    await passe(t, 6);
+  }
+
+  Finder qrCode() => find.bySemanticsLabel(RegExp('QR code du billet 1'));
+
+  testWidgets('billet renforcé : le téléphone le prend et le QR change', (
+    t,
+  ) async {
+    telephone('CLE-A');
+    final site = Site();
+    await ouvrirRenforce(t, site);
+    expect(site.porteur, nomDe('CLE-A'));
+    expect(qrCode(), findsOneWidget);
+    expect(signes.last, startsWith('8tickets/entree/${Site.refs[0]}/'));
+    final avant = signes.length;
+    Horloge.decalage += const Duration(seconds: 15);
+    await passe(t, 4);
+    expect(signes.length, greaterThan(avant));
+    expect(signes.toSet().length, greaterThan(1));
+    // Écran filmé : plus rien à recopier.
+    filme.value = true;
+    await passe(t, 1);
+    expect(qrCode(), findsNothing);
+    expect(find.text('Écran filmé'), findsOneWidget);
+    filme.value = false;
+    // Sans réseau, il s'ouvre et tourne encore.
+    site.coupe = true;
+    await passe(t, 24);
+    expect(qrCode(), findsOneWidget);
+    Horloge.decalage = Duration.zero;
+  });
+
+  testWidgets('billet renforcé : le QR attend l’heure choisie', (t) async {
+    telephone('CLE-A');
+    await ouvrirRenforce(t, Site()..revele = '2099-01-05T12:00:00.000Z');
+    expect(find.text('Le QR code arrive'), findsOneWidget);
+    expect(qrCode(), findsNothing);
+    expect(signes, isEmpty);
+  });
+
+  testWidgets('billet renforcé : changer de téléphone demande le code', (
+    t,
+  ) async {
+    telephone('CLE-B');
+    final site = Site()..porteur = nomDe('CLE-A');
+    await ouvrirRenforce(t, site);
+    expect(find.text('Sur un autre téléphone'), findsOneWidget);
+    expect(find.text('Envoyer ce billet à un ami'), findsNothing);
+    await t.tap(find.text('Utiliser ce téléphone'));
+    await passe(t);
+    expect(find.textContaining('a•••@essai.test'), findsOneWidget);
+    await t.enterText(find.byType(TextField), '000000');
+    await t.tap(find.text('Mettre sur ce téléphone'));
+    await passe(t);
+    expect(find.text('Ce code n’est pas le bon.'), findsOneWidget);
+    await t.enterText(find.byType(TextField), '123456');
+    await t.tap(find.text('Mettre sur ce téléphone'));
+    await passe(t, 6);
+    expect(site.porteur, nomDe('CLE-B'));
+    expect(qrCode(), findsOneWidget);
+  });
+
+  testWidgets('billet renforcé : envoyé à un ami, puis repris', (t) async {
+    telephone('CLE-A');
+    final site = Site();
+    await ouvrirRenforce(t, site);
+    await t.tap(find.text('Envoyer ce billet à un ami'));
+    await passe(t);
+    await t.enterText(find.byType(TextField), 'kofi@');
+    await t.tap(find.text('Envoyer le billet'));
+    await passe(t, 1);
+    expect(find.text('Cette adresse n’est pas complète.'), findsOneWidget);
+    await t.enterText(find.byType(TextField), 'Kofi@essai.test');
+    await t.tap(find.text('Envoyer le billet'));
+    await passe(t, 6);
+    expect(
+      signes.where(
+        (s) => s.startsWith('8tickets/envoi/${Site.refs[0]}/kofi@essai.test/'),
+      ),
+      hasLength(1),
+    );
+    expect(find.text('Billet envoyé'), findsOneWidget);
+    expect(qrCode(), findsNothing);
+    await t.tap(find.text('Le reprendre'));
+    await passe(t, 6);
+    expect(site.envois, isEmpty);
+    expect(qrCode(), findsOneWidget);
+  });
+
+  testWidgets('billet renforcé : petit écran, grands caractères', (t) async {
+    telephone('CLE-B');
+    final site = Site()
+      ..renforce = true
+      ..statut = 'paid'
+      ..porteur = nomDe('CLE-A');
+    ecran(t, taille: const Size(320, 568), lettres: 1.3);
+    final s = Service(MockClient(site.repond));
+    await t.pumpWidget(App(service: s));
+    await passe(t);
+    t
+        .state<NavigatorState>(find.byType(Navigator))
+        .push(
+          MaterialPageRoute<void>(
+            builder: (_) => PageBillet(
+              evenement: Evenement.lire(jsonDecode(jsonEncode(site.evenement))),
+              commande: Commande.lire(jsonDecode(jsonEncode(site._vue()))),
+              portefeuille: s.portefeuille,
+            ),
+          ),
+        );
+    await passe(t);
+    await t.tap(find.text('Utiliser ce téléphone'));
+    await passe(t);
+    await t.enterText(find.byType(TextField), '123456');
+    await t.ensureVisible(find.text('Mettre sur ce téléphone'));
+    await t.pump();
+    await t.tap(find.text('Mettre sur ce téléphone'));
+    await passe(t, 6);
+    expect(qrCode(), findsOneWidget);
+  });
+
   testWidgets('les sorties passées sont rangées dessous', (t) async {
     await avecBillets(t, Site(), [-9, 30, 3, -2]);
     double y(String mot) => t.getTopLeft(find.text(mot)).dy;
@@ -659,6 +852,10 @@ void main() {
 
   test('retour du prestataire et apps de paiement', () {
     Uri u(String s) => Uri.parse(s);
+    expect(
+      referenceDeRetour(u('$site/retour-app/J/8TREF?reference=R1'), 'J'),
+      'R1',
+    );
     expect(
       referenceDeRetour(u('$site/commande/J/8TREF?reference=R1&x=2'), 'J'),
       'R1',

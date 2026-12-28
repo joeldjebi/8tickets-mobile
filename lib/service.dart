@@ -5,6 +5,7 @@ import 'package:flutter/painting.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'cle.dart';
 import 'commande.dart';
 import 'essai.dart';
 import 'evenement.dart';
@@ -112,7 +113,10 @@ class Service {
     } on FormatException {
       throw http.ClientException('réponse illisible (${r.statusCode})');
     }
-    if (r.statusCode < 400) return j;
+    if (r.statusCode < 400) {
+      if (j is Map) Horloge.regler(j['now']);
+      return j;
+    }
     if (r.statusCode == 429) {
       throw const Refus('Trop d’essais. Attendez une minute.', 429);
     }
@@ -159,13 +163,60 @@ class Service {
   Future<Commande> commande(String jeton) async =>
       _commande(await _get('orders/$jeton'));
 
-  /// Heure d'entrée de chaque place, dans l'ordre de la commande.
-  Future<List<String?>> entrees(String jeton) async => [
-    for (final t
-        in (await _get('orders/$jeton/tickets/screen') as Map)['tickets']
-            as List)
-      (t as Map)['usedAt'] as String?,
-  ];
+  /// Ce que sont devenus les billets : entrées, téléphone porteur, envois.
+  Future<Map<String, dynamic>> etat(String jeton) async =>
+      await _get('orders/$jeton/tickets/screen') as Map<String, dynamic>;
+
+  // ---------- Billets renforcés ----------
+  /// Met les billets sur ce téléphone. Un autre les porte déjà : il faut le code reçu par e-mail.
+  Future<Map<String, dynamic>> installer(
+    String jeton,
+    Cle cle, {
+    String? demande,
+    String? code,
+  }) async =>
+      await _post('orders/$jeton/device', {
+            'key': cle.publique,
+            'request': ?demande,
+            'code': ?code,
+          })
+          as Map<String, dynamic>;
+
+  /// Demande ce code. Rend la demande et l'adresse masquée.
+  Future<(String, String)> demanderCode(String jeton) async {
+    final j = await _post('orders/$jeton/device/code', {}) as Map;
+    return (j['id'] as String, j['sentTo'] as String);
+  }
+
+  Future<Map<String, dynamic>> envoyer(
+    String jeton,
+    Cle cle,
+    String ref,
+    String email,
+  ) => _signee(jeton, 'send', cle, 'envoi', ref, email);
+  Future<Map<String, dynamic>> reprendre(String jeton, Cle cle, String ref) =>
+      _signee(jeton, 'take-back', cle, 'reprise', ref);
+
+  /// Seul le téléphone porteur peut donner un billet : il signe la demande.
+  Future<Map<String, dynamic>> _signee(
+    String jeton,
+    String chemin,
+    Cle cle,
+    String mot,
+    String ref, [
+    String? email,
+  ]) async {
+    final t = Horloge.maintenant.millisecondsSinceEpoch ~/ 1000;
+    return await _post('orders/$jeton/$chemin', {
+          'ref': ref,
+          'at': t,
+          'email': ?email,
+          'signature': await cle.signer(
+            ['8tickets', mot, ref, ?email, t].join('/'),
+          ),
+        })
+        as Map<String, dynamic>;
+  }
 
   /// Adresse de la page du prestataire, ou rien quand la commande est gratuite.
   Future<Uri?> payer(
@@ -179,6 +230,8 @@ class Service {
               'method': moyen,
               'phone': ?telephone,
               'email': ?email,
+              // La page de fin de paiement rouvre l'app.
+              'app': true,
             })
             as Map;
     final url = j['url'] as String?;
@@ -200,10 +253,12 @@ class Service {
   /// Jeton et événement de chaque commande trouvée.
   Future<List<(String, String)>> ouvrirRecherche(
     String demande,
-    String code,
-  ) async => [
+    String code, {
+    String? cle,
+  }) async => [
     for (final o
-        in (await _post('retrievals/$demande', {'code': code}) as Map)['orders']
+        in (await _post('retrievals/$demande', {'code': code, 'key': ?cle})
+                as Map)['orders']
             as List)
       ((o as Map)['token'] as String, o['event'] as String),
   ];

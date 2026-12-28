@@ -16,7 +16,11 @@ String? referenceDeRetour(Uri u, String jeton) {
   final s = Uri.parse(site);
   if (u.scheme != s.scheme || u.host != s.host || u.port != s.port) return null;
   final p = u.pathSegments;
-  if (p.length < 2 || p[0] != 'commande' || p[1] != jeton) return null;
+  if (p.length < 2 ||
+      !const {'commande', 'retour-app'}.contains(p[0]) ||
+      p[1] != jeton) {
+    return null;
+  }
   return u.queryParameters['reference'] ?? '';
 }
 
@@ -61,15 +65,23 @@ class PagePrestataire extends StatefulWidget {
   State<PagePrestataire> createState() => _PagePrestataireState();
 }
 
-class _PagePrestataireState extends State<PagePrestataire> {
+class _PagePrestataireState extends State<PagePrestataire>
+    with WidgetsBindingObserver {
   late final WebViewController _web;
   Timer? _releve;
   bool _charge = true, _panne = false, _fini = false, _demande = false;
   late String _hote = widget.adresse.host;
 
+  /// Retour de Wave ou d'Orange Money : le paiement est peut-être déjà passé.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState etat) {
+    if (etat == AppLifecycleState.resumed) unawaited(_verifier());
+  }
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _web = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setBackgroundColor(Colors.white)
@@ -111,6 +123,7 @@ class _PagePrestataireState extends State<PagePrestataire> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _releve?.cancel();
     super.dispose();
   }

@@ -5,10 +5,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'briques.dart';
+import 'cle.dart';
 import 'commande.dart';
 import 'ecran.dart';
+import 'envoi.dart';
 import 'evenement.dart';
 import 'portefeuille.dart';
+import 'service.dart';
 import 'talon.dart';
 import 'theme.dart';
 
@@ -40,20 +43,135 @@ class _PageBilletState extends State<PageBillet>
     vsync: this,
     duration: Duration(milliseconds: (_duree * 1000).round()),
   );
-  late final _qrs = [
-    for (final s in widget.commande.sieges) Qr.lire(s.qr ?? ''),
-  ];
   late Commande _c = widget.commande;
+
+  /// QR codes fixes des billets standard.
+  late List<Qr> _qrs = _fixes();
+  List<Qr> _fixes() => [for (final s in _c.sieges) Qr.lire(s.qr ?? '')];
   late final Timer _releve;
   bool _tamponne = false, _feu = false, _demande = false;
   int _n = 0;
+
+  // Billets renforcés.
+  Cle? _cle;
+  bool _sansCle = false, _occupe = false;
+  String _erreur = '';
+  Timer? _seconde;
+  bool get _ici => _cle != null && _c.porteur == _cle!.nom;
+  bool get _visible =>
+      _c.apparition == null || !Horloge.maintenant.isBefore(_c.apparition!);
 
   @override
   void initState() {
     super.initState();
     unawaited(_eclairer());
+    if (_c.renforce) unawaited(_renforcer());
     unawaited(_relire());
     _releve = Timer.periodic(const Duration(seconds: 6), (_) => _relire());
+  }
+
+  /// Prépare ce téléphone à porter les billets. La première fois, il les prend seul ;
+  /// s'ils sont déjà ailleurs, l'acheteur doit le demander.
+  Future<void> _renforcer() async {
+    unawaited(proteger(true));
+    _seconde ??= Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted && _c.renforce) setState(() {});
+    });
+    final cle = await Cle.laCle();
+    if (!mounted) return;
+    setState(() {
+      _cle = cle;
+      _sansCle = cle == null;
+    });
+    if (cle != null && _c.porteur == null) await _installer(cle);
+  }
+
+  Future<void> _installer(Cle cle) =>
+      _faire(() => widget.portefeuille.installer(widget.evenement, _c, cle));
+
+  /// Un geste qui passe par le site. Rend vrai s'il a réussi.
+  Future<bool> _faire(Future<Commande?> Function() quoi) async {
+    if (_occupe) return false;
+    setState(() {
+      _occupe = true;
+      _erreur = '';
+    });
+    var erreur = '';
+    try {
+      final c = await quoi();
+      if (c != null && mounted) _changer(c);
+    } on Refus catch (r) {
+      erreur = r.message;
+    } catch (_) {
+      erreur = 'Pas de connexion. Réessayez dans un instant.';
+    }
+    if (!mounted) return false;
+    setState(() {
+      _occupe = false;
+      _erreur = erreur;
+    });
+    return erreur.isEmpty;
+  }
+
+  void _changer(Commande c) {
+    final avant = _c.renforce;
+    setState(() {
+      _c = c;
+      _qrs = _fixes();
+    });
+    if (c.renforce && !avant) unawaited(_renforcer());
+    if (!c.renforce && avant) unawaited(proteger(false));
+  }
+
+  Future<void> _deplacer() async {
+    final cle = _cle!;
+    (String, String)? envoi;
+    final parti = await _faire(() async {
+      envoi = await widget.portefeuille.demanderCode(_c);
+      return null;
+    });
+    if (!parti || !mounted) return;
+    await demander(
+      context,
+      titre: 'Entrez le code',
+      phrase:
+          'Nous l’avons envoyé à ${envoi!.$2}. Regardez aussi dans les indésirables.',
+      nom: 'Code à 6 chiffres',
+      chiffres: true,
+      bouton: 'Mettre sur ce téléphone',
+      suite: (v) async {
+        final c = await widget.portefeuille.installer(
+          widget.evenement,
+          _c,
+          cle,
+          demande: envoi!.$1,
+          code: v,
+        );
+        if (c != null && mounted) _changer(c);
+      },
+    );
+  }
+
+  Future<void> _envoyer(Siege s) async {
+    final (bloc, place) = s.ou;
+    await demander(
+      context,
+      titre: 'Envoyer à un ami',
+      phrase:
+          '$bloc, $place quittera ce téléphone et n’ouvrira l’entrée que sur celui de votre ami.',
+      nom: 'E-mail de votre ami',
+      bouton: 'Envoyer le billet',
+      suite: (v) async {
+        final c = await widget.portefeuille.envoyer(
+          widget.evenement,
+          _c,
+          _cle!,
+          s,
+          v.toLowerCase(),
+        );
+        if (c != null && mounted) _changer(c);
+      },
+    );
   }
 
   /// Écran au maximum tant qu'il reste un billet à montrer.
@@ -72,10 +190,13 @@ class _PageBilletState extends State<PageBillet>
     }
     _demande = true;
     try {
-      final c = await widget.portefeuille.relireEntrees(widget.evenement, _c);
+      final c = await widget.portefeuille.relire(widget.evenement, _c);
       if (c == null || !mounted) return;
-      HapticFeedback.heavyImpact();
-      setState(() => _c = c);
+      final entres = c.sieges.where((s) => s.entree != null).length;
+      if (entres > _c.sieges.where((s) => s.entree != null).length) {
+        HapticFeedback.heavyImpact();
+      }
+      _changer(c);
       if (c.toutEntre) {
         unawaited(pleinFeu(false));
         setState(() => _feu = false);
@@ -107,6 +228,8 @@ class _PageBilletState extends State<PageBillet>
   @override
   void dispose() {
     _releve.cancel();
+    _seconde?.cancel();
+    if (_c.renforce) unawaited(proteger(false));
     unawaited(pleinFeu(false));
     _temps.dispose();
     super.dispose();
@@ -121,7 +244,7 @@ class _PageBilletState extends State<PageBillet>
   Widget build(BuildContext context) {
     final imprime = widget.imprime,
         fond = imprime ? Colors.white : C.poudre,
-        n = _qrs.length;
+        n = _c.sieges.length;
     return AnnotatedRegion(
       value: SystemUiOverlayStyle.dark,
       child: Scaffold(
@@ -238,7 +361,7 @@ class _PageBilletState extends State<PageBillet>
         ),
         Expanded(
           child: Text(
-            _qrs.length > 1 ? 'Mes billets' : 'Mon billet',
+            _c.sieges.length > 1 ? 'Mes billets' : 'Mon billet',
             textAlign: TextAlign.center,
             style: titre(17),
           ),
@@ -325,7 +448,7 @@ class _PageBilletState extends State<PageBillet>
                   ),
                 ),
                 Text(
-                  'BILLET ${i + 1}/${_qrs.length}',
+                  'BILLET ${i + 1}/${_c.sieges.length}',
                   style: texte(
                     12,
                     couleur: Colors.white,
@@ -369,26 +492,17 @@ class _PageBilletState extends State<PageBillet>
           ),
           Center(
             child: SizedBox(
-              width: 208,
-              height: 208,
+              width: _c.renforce ? 244 : 208,
+              height: _c.renforce ? 244 : 208,
               child: Stack(
                 children: [
                   Positioned.fill(
-                    child: Semantics(
-                      label: 'QR code du billet ${i + 1} sur ${_qrs.length}',
-                      image: true,
-                      child: RepaintBoundary(
-                        child: CustomPaint(
-                          painter: _DessinQr(
-                            _qrs[i],
-                            _temps,
-                            balaye: widget.imprime,
-                          ),
-                        ),
-                      ),
-                    ),
+                    child: _c.renforce || s.envoye != null
+                        ? _renforce(i, s)
+                        : _dessin(i, _qrs[i]),
                   ),
-                  if (s.entree case final h?) _bienvenue(h),
+                  if (s.entree case final h? when s.envoye == null)
+                    _bienvenue(h),
                 ],
               ),
             ),
@@ -427,6 +541,122 @@ class _PageBilletState extends State<PageBillet>
       ),
     );
   }
+
+  Widget _dessin(int i, Qr qr) => Semantics(
+    label: 'QR code du billet ${i + 1} sur ${_c.sieges.length}',
+    image: true,
+    child: RepaintBoundary(
+      child: CustomPaint(
+        painter: _DessinQr(qr, _temps, balaye: widget.imprime && !_c.renforce),
+      ),
+    ),
+  );
+
+  /// À la place du QR code fixe : le QR tournant, ou ce qu'il manque pour le voir.
+  Widget _renforce(int i, Siege s) {
+    if (s.envoye case final v?) {
+      return _etat(
+        'Billet envoyé',
+        v.a.isEmpty
+            ? 'Il est à une autre personne.'
+            : 'Il est maintenant à ${v.a}.',
+        bouton: v.reprenable && _ici ? 'Le reprendre' : null,
+        onTap: () => _faire(
+          () => widget.portefeuille.reprendreEnvoi(
+            widget.evenement,
+            _c,
+            _cle!,
+            s,
+          ),
+        ),
+      );
+    }
+    if (s.entree != null) return const SizedBox();
+    if (_sansCle) {
+      return _etat(
+        'Téléphone non compatible',
+        'Présentez-vous au guichet avec le numéro et l’e-mail de l’achat.',
+      );
+    }
+    if (!_ici) {
+      final ailleurs = _c.porteur != null;
+      if (_cle == null || (!ailleurs && _occupe)) {
+        return _etat('Un instant', 'Nous préparons votre billet.');
+      }
+      return _etat(
+        ailleurs ? 'Sur un autre téléphone' : 'Pas encore sur ce téléphone',
+        ailleurs
+            ? 'Pour le mettre sur celui-ci, il faut un code reçu par e-mail.'
+            : 'Il faut du réseau une fois, pour le préparer.',
+        bouton: 'Utiliser ce téléphone',
+        onTap: () => ailleurs ? _deplacer() : _installer(_cle!),
+      );
+    }
+    if (!_visible) {
+      final d = _c.apparition!;
+      return _etat(
+        'Le QR code arrive',
+        'Il apparaîtra ici le ${dateLongue(d)} à ${heure(d)}, même sans réseau.',
+        icone: Icone.cadenas,
+      );
+    }
+    return ValueListenableBuilder(
+      valueListenable: filme,
+      builder: (_, vu, _) => vu
+          ? _etat(
+              'Écran filmé',
+              'Arrêtez l’enregistrement ou le partage d’écran pour voir le QR code.',
+            )
+          : _QrTournant(
+              cle: _cle!,
+              reference: s.ref!,
+              calme: calme(context),
+              dessin: (qr) => _dessin(i, qr),
+            ),
+    );
+  }
+
+  Widget _etat(
+    String mot,
+    String phrase, {
+    Icone? icone,
+    String? bouton,
+    VoidCallback? onTap,
+  }) => Container(
+    padding: const EdgeInsets.all(16),
+    decoration: BoxDecoration(
+      color: C.poudre,
+      borderRadius: BorderRadius.circular(20),
+    ),
+    child: Center(
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: SizedBox(
+          width: 212,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icone != null) ...[
+                Dessin(icone, taille: 38, couleur: C.rouge),
+                const SizedBox(height: 10),
+              ],
+              Text(mot, textAlign: TextAlign.center, style: titre(20)),
+              const SizedBox(height: 8),
+              Text(
+                phrase,
+                textAlign: TextAlign.center,
+                style: texte(13.5, couleur: C.doux),
+              ),
+              if (bouton != null) ...[
+                const SizedBox(height: 14),
+                Bouton(bouton, onTap: _occupe ? null : onTap),
+              ],
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
 
   static DateTime get _aujourdhui {
     final d = DateTime.now().toUtc();
@@ -555,7 +785,40 @@ class _PageBilletState extends State<PageBillet>
     ),
   );
 
-  Widget _pastilles() => Padding(
+  Widget _pastilles() {
+    final s = _c.sieges[min(_n, _c.sieges.length - 1)];
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (_erreur.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                _erreur,
+                textAlign: TextAlign.center,
+                style: texte(13.5, gras: true, couleur: C.rouge),
+              ),
+            ),
+          ),
+        if (_c.renforce && _ici && s.entree == null && s.envoye == null)
+          Appui(
+            onTap: () => _envoyer(s),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 2, 20, 12),
+              child: Text(
+                'Envoyer ce billet à un ami',
+                style: texte(15, gras: true, couleur: C.rouge),
+              ),
+            ),
+          ),
+        _reperes(),
+      ],
+    );
+  }
+
+  Widget _reperes() => Padding(
     padding: const EdgeInsets.symmetric(horizontal: 16),
     child: Wrap(
       alignment: WrapAlignment.center,
@@ -576,7 +839,8 @@ class _PageBilletState extends State<PageBillet>
               lueur: k,
             ),
           ),
-        _pastille(Icone.horsLigne, 'Marche sans connexion'),
+        if (!_c.renforce || _ici)
+          _pastille(Icone.horsLigne, 'Marche sans connexion'),
       ],
     ),
   );
@@ -608,6 +872,85 @@ class _PageBilletState extends State<PageBillet>
           ],
         ),
       );
+}
+
+/// Signé à nouveau par ce téléphone toutes les quinze secondes. Le trait qui se vide
+/// montre à l'agent que l'écran est vivant.
+class _QrTournant extends StatefulWidget {
+  const _QrTournant({
+    required this.cle,
+    required this.reference,
+    required this.dessin,
+    required this.calme,
+  });
+  final Cle cle;
+  final String reference;
+  final bool calme;
+  final Widget Function(Qr) dessin;
+
+  @override
+  State<_QrTournant> createState() => _QrTournantState();
+}
+
+class _QrTournantState extends State<_QrTournant> {
+  Qr? _qr;
+  int? _tranche;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_suivre());
+  }
+
+  /// La page se redessine chaque seconde : c'est elle qui donne le rythme.
+  @override
+  void didUpdateWidget(_QrTournant avant) {
+    super.didUpdateWidget(avant);
+    unawaited(_suivre());
+  }
+
+  Future<void> _suivre() async {
+    final t = Cle.trancheDe(Horloge.maintenant);
+    if (t == _tranche) return;
+    _tranche = t;
+    try {
+      final qr = await widget.cle.qr(widget.reference, t);
+      if (mounted && t == _tranche) setState(() => _qr = qr);
+    } on PlatformException {
+      _tranche = null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final qr = _qr;
+    if (qr == null) return const SizedBox();
+    final s = Horloge.maintenant.millisecondsSinceEpoch / 1000 % Cle.pas;
+    return Column(
+      children: [
+        Expanded(child: AspectRatio(aspectRatio: 1, child: widget.dessin(qr))),
+        const SizedBox(height: 4),
+        SizedBox(
+          width: 200,
+          height: 5,
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: AnimatedFractionallySizedBox(
+              duration: Duration(seconds: widget.calme || s < 1 ? 0 : 1),
+              widthFactor: (1 - s / Cle.pas).clamp(0, 1),
+              heightFactor: 1,
+              child: const DecoratedBox(
+                decoration: BoxDecoration(
+                  color: C.rouge,
+                  borderRadius: BorderRadius.all(Radius.circular(5)),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 /// Pointillé et encoches, entre le titre et le QR code.

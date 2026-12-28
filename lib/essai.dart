@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 
 import 'evenement.dart';
@@ -8,8 +9,14 @@ import 'service.dart';
 /// Vrais événements, faux paiement : rien n'est réservé, rien n'est débité.
 /// flutter run --dart-define=ESSAI=true
 class ClientEssai extends http.BaseClient {
-  ClientEssai([http.Client? vrai]) : _vrai = vrai ?? http.Client();
+  ClientEssai([
+    http.Client? vrai,
+    this.renforce = const bool.fromEnvironment('RENFORCE'),
+  ]) : _vrai = vrai ?? http.Client();
   final http.Client _vrai;
+
+  /// --dart-define=RENFORCE=true : billets renforcés, avec leur QR code tout de suite.
+  final bool renforce;
   final _commandes = <String, Map<String, dynamic>>{};
   List<Evenement>? _evenements;
   int _n = DateTime.now().millisecondsSinceEpoch;
@@ -45,9 +52,23 @@ class ClientEssai extends http.BaseClient {
     if (c == null) return _repond({'message': 'Commande introuvable.'}, 404);
     switch (chemin.elementAtOrNull(2)) {
       case 'tickets':
-        return _repond({
-          'tickets': [for (final _ in c['seats'] as List) <String, Object>{}],
-        });
+        return _repond(_etat(c));
+      case 'device' when chemin.length == 4:
+        return _repond({'id': 'essai', 'sentTo': 'e•••@essai.test'});
+      case 'device':
+        c['device'] = sha256
+            .convert(utf8.encode(corps['key'] as String))
+            .toString()
+            .substring(0, 16);
+        return _repond(_etat(c));
+      case 'send' || 'take-back':
+        final s = (c['seats'] as List).firstWhere(
+          (s) => s['ref'] == corps['ref'],
+        );
+        s['sent'] = corps['email'] == null
+            ? null
+            : {'to': 'e•••@essai.test', 'canTakeBack': true};
+        return _repond(_etat(c));
       case 'pay' when c['totalXof'] == 0:
         _payer(c);
         return _repond({'url': null});
@@ -60,6 +81,15 @@ class ClientEssai extends http.BaseClient {
     }
     return _repond(c);
   }
+
+  Map<String, Object?> _etat(Map<String, dynamic> c) => {
+    'secured': renforce,
+    'device': c['device'],
+    'tickets': [
+      for (final s in c['seats'] as List)
+        {'ref': s['ref'], 'sent': s['sent'], 'usedAt': null},
+    ],
+  };
 
   /// Aucun e-mail ne part : tout code de six chiffres est bon. Sans achat, un billet est inventé.
   Future<http.StreamedResponse> _rechercher(
@@ -111,6 +141,7 @@ class ClientEssai extends http.BaseClient {
       'expiresIn': 600,
       'feeXof': 0,
       'emailRequired': true,
+      'secured': renforce,
       'totalXof': sieges.fold(0, (n, s) => n + (s['priceXof']! as int)),
       'seats': sieges,
     };
@@ -128,6 +159,10 @@ class ClientEssai extends http.BaseClient {
   void _payer(Map<String, dynamic> c) {
     c['status'] = 'paid';
     for (final (i, s) in (c['seats'] as List).indexed) {
+      if (renforce) {
+        (s as Map)['ref'] = (_n * 16 + i).toRadixString(16).padLeft(16, '0');
+        continue;
+      }
       (s as Map)
         ..['code'] = '8TESSAIESSAIESSAIESSAESS${i + 1}'
         ..['qr'] = [

@@ -8,10 +8,18 @@ class Siege {
       prix = (j['priceXof'] as num?)?.toInt() ?? 0,
       code = j['code'] as String?,
       qr = j['qr'] as String?,
+      ref = j['ref'] as String?,
+      envoye = Envoi.lire(j['sent']),
       entree = DateTime.tryParse(j['usedAt'] as String? ?? '')?.toUtc();
   final String id, categorie;
   final int prix;
   final String? code, qr;
+
+  /// Référence d'un billet renforcé : le téléphone la signe.
+  final String? ref;
+
+  /// Envoyé à quelqu'un d'autre : il n'est plus ici.
+  final Envoi? envoye;
 
   /// Heure du scan à la porte.
   final DateTime? entree;
@@ -30,11 +38,29 @@ class Siege {
 
   /// Numéro court à lire au téléphone ou à l'accueil.
   String get numero {
+    if (ref case final r? when code == null) {
+      final x = r.toUpperCase();
+      return '8T-${x.substring(0, 3)}-${x.substring(3, 7)}';
+    }
     final c = code;
     if (c == null || c.length < 9) return c ?? '';
     final fin = c.substring(c.length - 7);
     return '8T-${fin.substring(0, 3)}-${fin.substring(3)}';
   }
+}
+
+/// À qui un billet a été envoyé.
+class Envoi {
+  const Envoi._(this.a, this.reprenable);
+
+  /// Adresse masquée.
+  final String a;
+
+  /// L'autre personne ne l'a pas encore mis sur son téléphone.
+  final bool reprenable;
+  static Envoi? lire(Object? j) => j is Map
+      ? Envoi._(j['to'] as String? ?? '', j['canTakeBack'] == true)
+      : null;
 }
 
 /// Les places d'une même catégorie : « 2 × Catégorie 1 ».
@@ -82,6 +108,11 @@ class Commande {
       total = (json['totalXof'] as num).toInt(),
       echec = json['failed'] == true,
       emailExige = json['emailRequired'] == true,
+      renforce = json['secured'] == true,
+      apparition = DateTime.tryParse(
+        json['revealAt'] as String? ?? '',
+      )?.toUtc(),
+      porteur = json['device'] as String?,
       fin = DateTime.now().add(
         Duration(seconds: (json['expiresIn'] as num?)?.toInt() ?? 0),
       ),
@@ -105,6 +136,15 @@ class Commande {
   final DateTime fin;
   final List<Siege> sieges;
 
+  /// Billets renforcés : un seul téléphone, et un QR code qui change sans arrêt.
+  final bool renforce;
+
+  /// Moment où le QR code s'affiche.
+  final DateTime? apparition;
+
+  /// Nom du téléphone qui porte les billets ; vide tant qu'aucun ne l'a fait.
+  final String? porteur;
+
   /// Du plus cher au moins cher.
   List<Lot> get lots {
     final l = <(String, int), List<Siege>>{};
@@ -116,16 +156,32 @@ class Commande {
   }
 
   bool get payee => statut == 'paid';
-  bool get toutEntre => sieges.every((s) => s.entree != null);
 
-  /// La même commande, avec les heures d'entrée données par le site.
-  Commande avecEntrees(List<String?> heures) => Commande.lire({
-    ...json,
-    'seats': [
-      for (final (i, s) in (json['seats'] as List).indexed)
-        {...s as Map<String, dynamic>, 'usedAt': heures[i]},
-    ],
-  });
+  /// Plus rien à montrer à l'entrée.
+  bool get toutEntre =>
+      sieges.every((s) => s.entree != null || s.envoye != null);
+
+  /// Les places encore ici.
+  int get restantes => sieges.where((s) => s.envoye == null).length;
+
+  /// La même commande, avec ce que le site vient d'en dire : entrées, téléphone, envois.
+  Commande avecEtat(Map<String, dynamic> etat) {
+    final l = etat['tickets'] as List;
+    return Commande.lire({
+      ...json,
+      for (final c in const ['revealAt', 'device'])
+        if (etat.containsKey(c)) c: etat[c],
+      'seats': [
+        for (final (i, s) in (json['seats'] as List).indexed)
+          {
+            ...s as Map<String, dynamic>,
+            'usedAt': (l[i] as Map)['usedAt'],
+            if (renforce) 'sent': (l[i] as Map)['sent'],
+          },
+      ],
+    });
+  }
+
   bool get aRembourser => statut == 'refund';
   Duration get reste {
     final d = fin.difference(DateTime.now());
@@ -156,6 +212,7 @@ class Moyen {
 
 /// Les points noirs d'un QR code, lus dans le tracé du site (`M3 0h1v1h-1Z…`).
 class Qr {
+  Qr(this.points);
   Qr.lire(String trace)
     : points = [
         for (final m in _point.allMatches(trace))

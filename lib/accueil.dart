@@ -86,7 +86,7 @@ bool _passe(Achat a) => a.evenement.debut.isBefore(
 int _aVenir(Portefeuille p) => p.billets
     .where(_encore)
     .expand((a) => a.commande.sieges)
-    .where((s) => s.entree == null)
+    .where((s) => s.entree == null && s.envoye == null)
     .length;
 
 class _Barre extends StatelessWidget {
@@ -304,7 +304,7 @@ class PageBillets extends StatelessWidget {
   }
 
   Widget _souche(BuildContext context, Achat a) {
-    final e = a.evenement, n = a.commande.sieges.length;
+    final e = a.evenement, n = a.commande.restantes;
     return Appui(
       onTap: a.commande.payee
           ? () => Navigator.of(context).push(
@@ -365,7 +365,10 @@ class PageBillets extends StatelessWidget {
                 : a.commande.toutEntre
                 ? [
                     const Dessin(Icone.coche, taille: 26, trait: 3),
-                    Text('Entré', style: texte(11.5, gras: true)),
+                    Text(
+                      n == 0 ? 'Envoyé' : 'Entré',
+                      style: texte(11.5, gras: true),
+                    ),
                   ]
                 : [
                     Text('$n', style: titre(24, couleur: C.rouge)),
