@@ -16,6 +16,7 @@
 		97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */; };
 		B270736E49B51CC72656A012 /* Pods_Runner.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CD21C154119D8D664E965F19 /* Pods_Runner.framework */; };
 		C60F7CAE5662E73ED900C9A6 /* Pods_RunnerTests.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 2A9E03CC09A0E4C6851AED30 /* Pods_RunnerTests.framework */; };
+		C71C40818D5CA8CBA0809EFF /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = AABB4D91ECD5263AB3083D72 /* PrivacyInfo.xcprivacy */; };
 		CCF62B08D5D9EE8E14873D58 /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = 0A3EFE9EA022C8EE9EDB72F6 /* GoogleService-Info.plist */; };
 /* End PBXBuildFile section */
 
@@ -66,6 +67,7 @@
 		97C147001CF9000F007C117D /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		97C147021CF9000F007C117D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		AAADB3B40E6EA6A199F5504A /* Runner.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = Runner.entitlements; sourceTree = "<group>"; };
+		AABB4D91ECD5263AB3083D72 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		B31CC80071DD10D1527BEAFA /* Pods-Runner.profile.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.profile.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.profile.xcconfig"; sourceTree = "<group>"; };
 		CD21C154119D8D664E965F19 /* Pods_Runner.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_Runner.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -152,6 +154,7 @@
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
 				0A3EFE9EA022C8EE9EDB72F6 /* GoogleService-Info.plist */,
 				AAADB3B40E6EA6A199F5504A /* Runner.entitlements */,
+				AABB4D91ECD5263AB3083D72 /* PrivacyInfo.xcprivacy */,
 			);
 			path = Runner;
 			sourceTree = "<group>";
@@ -270,6 +273,7 @@
 				97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */,
 				97C146FC1CF9000F007C117D /* Main.storyboard in Resources */,
 				CCF62B08D5D9EE8E14873D58 /* GoogleService-Info.plist in Resources */,
+				C71C40818D5CA8CBA0809EFF /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
