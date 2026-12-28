@@ -1,0 +1,234 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/painting.dart';
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'commande.dart';
+import 'essai.dart';
+import 'evenement.dart';
+import 'portefeuille.dart';
+
+/// Autre serveur pour un essai : flutter run --dart-define=SITE=http://localhost:3100
+const site = String.fromEnvironment(
+  'SITE',
+  defaultValue: 'https://8tickets.com',
+);
+
+/// Paiement simulé dans l'app (voir essai.dart).
+const essai = bool.fromEnvironment('ESSAI');
+
+/// Le site a répondu non ; le message est à montrer tel quel.
+class Refus implements Exception {
+  const Refus(this.message, this.code);
+  final String message;
+  final int code;
+}
+
+/// Le code est parti. L'adresse reste masquée ; sans numéro reconnu, elle n'est pas sûre.
+class Recherche {
+  Recherche.lire(Map<String, dynamic> j)
+    : id = j['id'] as String,
+      adresses = (j['sentTo'] as List).cast<String>(),
+      sure = j['sure'] == true;
+  final String id;
+  final List<String> adresses;
+  final bool sure;
+}
+
+final _email = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s.]{2,}$');
+bool emailValide(String s) => _email.hasMatch(s);
+
+class Agenda {
+  const Agenda(this.evenements, {this.horsLigne = false});
+  final List<Evenement> evenements;
+
+  /// La liste vient de la dernière visite, faute de réseau.
+  final bool horsLigne;
+}
+
+/// Les places déjà prises ; sans numéro, ce qui reste dans chaque zone.
+class Prises {
+  const Prises(this.places, this.reste);
+  final Set<String> places;
+  final Map<String, int>? reste;
+}
+
+class Service {
+  Service([http.Client? client])
+    : _client = client ?? (essai ? ClientEssai() : http.Client());
+  final http.Client _client;
+  late final portefeuille = Portefeuille(this);
+  static const _cle = 'agenda';
+
+  Future<Agenda> agenda() async {
+    final garde = await SharedPreferences.getInstance();
+    try {
+      final r = await _client
+          .get(Uri.parse('$site/api/events'))
+          .timeout(const Duration(seconds: 12));
+      if (r.statusCode != 200) throw http.ClientException('${r.statusCode}');
+      final texte = utf8.decode(r.bodyBytes);
+      final liste = _lire(texte);
+      await garde.setString(_cle, texte);
+      unawaited(portefeuille.rafraichir(liste));
+      return Agenda(liste);
+    } catch (_) {
+      final ancien = garde.getString(_cle);
+      if (ancien == null) rethrow;
+      return Agenda(_lire(ancien), horsLigne: true);
+    }
+  }
+
+  Future<Object?> _get(String chemin) => _lireReponse(
+    _client
+        .get(Uri.parse('$site/api/$chemin'))
+        .timeout(const Duration(seconds: 12)),
+  );
+
+  Future<Object?> _post(String chemin, Map<String, Object?> corps) =>
+      _lireReponse(
+        _client
+            .post(
+              Uri.parse('$site/api/$chemin'),
+              // Le site n'accepte les écritures que de sa propre adresse.
+              headers: {'Content-Type': 'application/json', 'Origin': site},
+              body: jsonEncode(corps),
+            )
+            // Le prestataire de paiement a quinze secondes pour répondre.
+            .timeout(const Duration(seconds: 25)),
+      );
+
+  Future<Object?> _lireReponse(Future<http.Response> attente) async {
+    final r = await attente;
+    Object? j;
+    try {
+      j = jsonDecode(utf8.decode(r.bodyBytes));
+    } on FormatException {
+      throw http.ClientException('réponse illisible (${r.statusCode})');
+    }
+    if (r.statusCode < 400) return j;
+    if (r.statusCode == 429) {
+      throw const Refus('Trop d’essais. Attendez une minute.', 429);
+    }
+    if (r.statusCode == 500) throw http.ClientException('500');
+    final m = j is Map ? j['message'] : null;
+    throw Refus(
+      m is List ? '${m.first}' : '${m ?? 'Le site ne répond pas.'}',
+      r.statusCode,
+    );
+  }
+
+  Future<Prises> prises(String slug) async {
+    final j = await _get('events/${Uri.encodeComponent(slug)}/seats') as Map;
+    return Prises({
+      ...(j['taken'] as List).cast<String>(),
+    }, (j['left'] as Map?)?.cast<String, int>());
+  }
+
+  /// Frais ajoutés à chaque commande payante.
+  Future<int> frais() async =>
+      ((await _get('payments/options') as Map)['feeXof'] as num).toInt();
+
+  Future<List<Moyen>> moyens() async => [
+    for (final m in (await _get('payments/options') as Map)['methods'] as List)
+      Moyen.lire(m as Map<String, dynamic>),
+  ];
+
+  // ---------- Commande ----------
+  Commande _commande(Object? j) => Commande.lire(j as Map<String, dynamic>);
+
+  /// Garde les places dix minutes. `remplace` : la commande précédente, à libérer.
+  Future<Commande> reserver(
+    String slug,
+    List<String> places, {
+    String? remplace,
+  }) async => _commande(
+    await _post('orders', {
+      'event': slug,
+      'seats': places,
+      'replaces': ?remplace,
+    }),
+  );
+
+  Future<Commande> commande(String jeton) async =>
+      _commande(await _get('orders/$jeton'));
+
+  /// Heure d'entrée de chaque place, dans l'ordre de la commande.
+  Future<List<String?>> entrees(String jeton) async => [
+    for (final t
+        in (await _get('orders/$jeton/tickets/screen') as Map)['tickets']
+            as List)
+      (t as Map)['usedAt'] as String?,
+  ];
+
+  /// Adresse de la page du prestataire, ou rien quand la commande est gratuite.
+  Future<Uri?> payer(
+    String jeton,
+    String moyen,
+    String? telephone, {
+    String? email,
+  }) async {
+    final j =
+        await _post('orders/$jeton/pay', {
+              'method': moyen,
+              'phone': ?telephone,
+              'email': ?email,
+            })
+            as Map;
+    final url = j['url'] as String?;
+    return url == null ? null : Uri.parse(url);
+  }
+
+  /// Fait vérifier le paiement par le site, qui interroge le prestataire.
+  Future<Commande> confirmer(String jeton, String? reference) async =>
+      _commande(
+        await _post('orders/$jeton/confirm', {'reference': ?reference}),
+      );
+
+  // ---------- Billets perdus ----------
+  /// Fait envoyer un code à l'e-mail de l'achat. `contact` : numéro ou e-mail.
+  Future<Recherche> rechercher(String contact) async => Recherche.lire(
+    await _post('retrievals', {'contact': contact}) as Map<String, dynamic>,
+  );
+
+  /// Jeton et événement de chaque commande trouvée.
+  Future<List<(String, String)>> ouvrirRecherche(
+    String demande,
+    String code,
+  ) async => [
+    for (final o
+        in (await _post('retrievals/$demande', {'code': code}) as Map)['orders']
+            as List)
+      ((o as Map)['token'] as String, o['event'] as String),
+  ];
+
+  Future<Evenement> evenement(String slug) async => Evenement.lire(
+    await _get('events/${Uri.encodeComponent(slug)}') as Map<String, dynamic>,
+  );
+
+  List<Evenement> _lire(String texte) {
+    final maintenant = DateTime.now();
+    return [
+        for (final e in jsonDecode(texte) as List)
+          Evenement.lire(e as Map<String, dynamic>),
+      ].where((e) => e.debut.isAfter(maintenant)).toList()
+      ..sort((a, b) => a.debut.compareTo(b.debut));
+  }
+}
+
+const _dessins = {
+  'demo-bal-des-masques.svg',
+  'demo-derby-des-rives.svg',
+  'demo-lagune-jazz.svg',
+  'demo-nuit-coupe-decale.svg',
+  'demo-rire-a-babi.svg',
+};
+
+/// Les affiches par défaut sont des dessins SVG que Flutter ne sait pas lire :
+/// leur version image est dans l'app. Celles des organisateurs viennent du site.
+ImageProvider imageAffiche(Evenement e) => _dessins.contains(e.affiche)
+    ? AssetImage('assets/affiches/${e.affiche.replaceAll('.svg', '.webp')}')
+    : NetworkImage('$site/api/covers/${Uri.encodeComponent(e.affiche)}')
+          as ImageProvider;

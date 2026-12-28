@@ -1,0 +1,716 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:mobile_tickets/billet.dart';
+import 'package:mobile_tickets/briques.dart';
+import 'package:mobile_tickets/commande.dart';
+import 'package:mobile_tickets/essai.dart';
+import 'package:mobile_tickets/evenement.dart';
+import 'package:mobile_tickets/main.dart';
+import 'package:mobile_tickets/paiement.dart';
+import 'package:mobile_tickets/places.dart';
+import 'package:mobile_tickets/prestataire.dart';
+import 'package:mobile_tickets/service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'agenda_test.dart' show sortie;
+
+/// Le site, tel que l'app le voit : une seule commande à la fois.
+class Site {
+  Map<String, dynamic>? commande;
+  final recues = <http.Request>[];
+  Object? refusReserver, refusPayer;
+  bool coupe = false, gratuit = false, emailExige = false;
+  List<String> moyens = ['orange', 'card'];
+  String statut = 'pending';
+  bool echec = false;
+  int restent = 600;
+  List<String?> entrees = [null, null];
+  late final evenement = sortie(
+    'Lagune Jazz',
+    20,
+    libre: true,
+    prix: gratuit ? [0] : [15000, 8000],
+  );
+
+  Map<String, Object?> _vue() => {
+    'token': 'JETON',
+    'event': 'lagune-jazz',
+    'status': statut,
+    'expiresIn': restent,
+    'feeXof': 0,
+    'totalXof': gratuit ? 0 : 30000,
+    'failed': echec,
+    'emailRequired': emailExige,
+    'seats': [
+      for (final n in [1, 2])
+        {
+          'id': 'Libre A/$n',
+          'category': 'Catégorie 0',
+          'priceXof': gratuit ? 0 : 15000,
+          if (statut == 'paid') ...{
+            'code': '8TABCDEFGHJKLMNPQRSTUVWX$n',
+            'qr': 'M0 0h1v1h-1ZM24 0h1v1h-1ZM0 24h1v1h-1Z',
+          },
+        },
+    ],
+  };
+
+  Future<http.Response> repond(http.Request r) async {
+    recues.add(r);
+    if (coupe) throw http.ClientException('coupé');
+    http.Response dit(Object? j, [int code = 200]) =>
+        http.Response.bytes(utf8.encode(jsonEncode(j)), code);
+    final p = r.url.path;
+    if (p.endsWith('/events')) return dit([evenement]);
+    if (p.endsWith('/seats')) {
+      return dit({
+        'taken': <String>[],
+        'left': {
+          'Libre A': recues.any((r) => r.url.path.endsWith('/orders'))
+              ? 298
+              : 300,
+          'Libre B': 300,
+        },
+      });
+    }
+    if (p.endsWith('/retrievals')) {
+      return jsonDecode(r.body)['contact'] == '0101010101'
+          ? dit({'message': 'Aucun billet à venir avec ce numéro.'}, 404)
+          : dit({
+              'id': 'DEMANDE',
+              'sentTo': ['a•••@essai.test'],
+              'sure': true,
+            });
+    }
+    if (p.endsWith('/retrievals/DEMANDE')) {
+      return jsonDecode(r.body)['code'] == '123456'
+          ? dit({
+              'orders': [
+                {'token': 'JETON', 'event': 'lagune-jazz'},
+              ],
+            })
+          : dit({'message': 'Ce code n’est pas le bon.'}, 400);
+    }
+    if (p.endsWith('/events/lagune-jazz')) return dit(evenement);
+    if (p.endsWith('/options')) {
+      return dit({
+        'feeXof': 0,
+        'methods': [
+          for (final m in moyens)
+            {
+              'code': m,
+              'name': m == 'card' ? 'Carte bancaire' : 'Orange Money',
+              'provider': 'FineoPay',
+              'test': false,
+            },
+        ],
+      });
+    }
+    if (p.endsWith('/tickets/screen')) {
+      return dit({
+        'tickets': [
+          for (final h in entrees) {'usedAt': h},
+        ],
+      });
+    }
+    if (p.endsWith('/orders')) {
+      return refusReserver != null
+          ? dit({'message': refusReserver}, 409)
+          : dit(_vue(), 201);
+    }
+    if (p.endsWith('/pay')) {
+      if (refusPayer != null) return dit({'message': refusPayer}, 409);
+      if (gratuit) statut = 'paid';
+      return dit({'url': gratuit ? null : 'https://pay.fineopay.com/x'});
+    }
+    return dit(_vue());
+  }
+}
+
+void main() {
+  setUpAll(() => initializeDateFormatting('fr'));
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  void ecran(
+    WidgetTester t, {
+    Size taille = const Size(390, 844),
+    double lettres = 1,
+  }) {
+    t.view.physicalSize = taille;
+    t.view.devicePixelRatio = 1;
+    t.platformDispatcher.textScaleFactorTestValue = lettres;
+    t.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(t.view.reset);
+    addTearDown(t.platformDispatcher.clearAllTestValues);
+  }
+
+  /// Laisse avancer sans attendre l'arrêt : le compte à rebours tourne toujours.
+  Future<void> passe(WidgetTester t, [int fois = 4]) async {
+    for (var i = 0; i < fois; i++) {
+      await t.pump(const Duration(milliseconds: 300));
+    }
+  }
+
+  /// De l'agenda au paiement, avec deux places à 15 000 F.
+  Future<Service> jusquAuPaiement(
+    WidgetTester t,
+    http.Client client, {
+    Size taille = const Size(390, 844),
+    double lettres = 1,
+  }) async {
+    ecran(t, taille: taille, lettres: lettres);
+    final s = Service(client);
+    await t.pumpWidget(App(service: s));
+    await passe(t);
+    final carte = find.text('Lagune Jazz').last;
+    await Scrollable.ensureVisible(t.element(carte), alignment: .4);
+    await passe(t, 1);
+    await t.tap(carte);
+    await passe(t);
+    await t.tap(find.textContaining('mes places').last);
+    await passe(t);
+    for (var i = 0; i < 2; i++) {
+      final plus = find.bySemanticsLabel('Ajouter une place Catégorie 0');
+      await t.ensureVisible(plus);
+      await t.tap(plus);
+      await passe(t, 1);
+    }
+    await t.tap(find.text('Continuer'));
+    await passe(t);
+    return s;
+  }
+
+  Future<void> composer(WidgetTester t, String numero) async {
+    for (final c in numero.split('')) {
+      await t.tap(find.bySemanticsLabel(c).last);
+      await t.pump(const Duration(milliseconds: 50));
+    }
+  }
+
+  /// La page de paiement seule, avec un prestataire simulé.
+  Future<Service> paiementSeul(
+    WidgetTester t,
+    Site site,
+    Future<String?> Function(Uri) ouvrir,
+  ) async {
+    ecran(t);
+    final s = Service(MockClient(site.repond));
+    final e = Evenement.lire(jsonDecode(jsonEncode(site.evenement)));
+    await t.pumpWidget(App(service: s));
+    await passe(t);
+    t
+        .state<NavigatorState>(find.byType(Navigator))
+        .push(
+          MaterialPageRoute<void>(
+            builder: (_) => PagePaiement(
+              e,
+              commande: Commande.lire(jsonDecode(jsonEncode(site._vue()))),
+              places: const ['2 × Catégorie 0'],
+              service: s,
+              ouvrir: ouvrir,
+            ),
+          ),
+        );
+    await passe(t);
+    return s;
+  }
+
+  Future<void> payerOrange(WidgetTester t) async {
+    await t.ensureVisible(find.text('Orange Money'));
+    await t.pump();
+    await t.tap(find.text('Orange Money'));
+    await passe(t);
+    await composer(t, '0707070707');
+    await t.tap(find.textContaining('Payer 30'));
+    await passe(t);
+  }
+
+  testWidgets('des places au paiement, puis retour sans perdre ses places', (
+    t,
+  ) async {
+    final site = Site();
+    await jusquAuPaiement(t, MockClient(site.repond));
+    expect(find.byType(PagePaiement), findsOneWidget);
+    final post = site.recues.lastWhere((r) => r.method == 'POST');
+    expect(
+      post.headers['origin'] ?? post.headers['Origin'],
+      startsWith('http'),
+    );
+    expect(jsonDecode(post.body)['seats'], hasLength(2));
+    expect(find.textContaining('gardées encore'), findsOneWidget);
+    expect(find.text('2 ×'), findsOneWidget);
+    expect(find.text('Catégorie 0'), findsOneWidget);
+    await t.ensureVisible(find.text('Orange Money'));
+    await t.pump();
+    await t.tap(find.text('Orange Money'));
+    await passe(t);
+    // Mauvais début de numéro.
+    await composer(t, '09');
+    expect(find.text('Le numéro commence par 01, 05 ou 07.'), findsOneWidget);
+    await t.tap(find.bySemanticsLabel('Fermer').last);
+    await passe(t);
+    await t.tap(
+      find.byWidgetPredicate((w) => w is Appui && w.label == 'Retour'),
+    );
+    await passe(t);
+    expect(find.byType(PagePaiement), findsNothing);
+    // Même choix : la commande sert encore, sans en créer une autre.
+    await t.tap(find.text('Continuer'));
+    await passe(t);
+    expect(find.byType(PagePaiement), findsOneWidget);
+    expect(site.recues.where((r) => r.url.path.endsWith('/orders')).length, 1);
+  });
+
+  testWidgets('places parties au moment de continuer', (t) async {
+    final site = Site()
+      ..refusReserver = 'Une de ces places vient d’être prise.';
+    await jusquAuPaiement(t, MockClient(site.repond));
+    expect(find.byType(PagePlaces), findsOneWidget);
+    expect(find.byType(PagePaiement), findsNothing);
+    expect(find.text('Une de ces places vient d’être prise.'), findsOneWidget);
+    await t.pump(const Duration(seconds: 4));
+  });
+
+  testWidgets('payé : le billet sort, reste sur le téléphone et se rouvre', (
+    t,
+  ) async {
+    final site = Site();
+    final s = await paiementSeul(t, site, (u) async {
+      expect(u.host, 'pay.fineopay.com');
+      site.statut = 'paid';
+      return 'REF1';
+    });
+    await payerOrange(t);
+    await passe(t, 8);
+    final corps = [
+      for (final r in site.recues)
+        if (r.method == 'POST') r.body,
+    ];
+    expect(corps.first, contains('0707070707'));
+    expect(corps.last, contains('REF1'));
+    expect(find.byType(PageBillet), findsOneWidget);
+    expect(find.text('BILLET 1/2'), findsOneWidget);
+    expect(find.text('PAYÉ'), findsOneWidget);
+    expect(find.text('8T-STU-VWX1'), findsOneWidget);
+    await t.drag(find.byType(PageView), const Offset(-380, 0));
+    await passe(t);
+    expect(find.text('BILLET 2/2'), findsOneWidget);
+    await t.tap(find.text('Mes billets'));
+    await passe(t);
+    expect(s.portefeuille.onglet.value, 1);
+    expect(
+      find.text(
+        '2 places prêtes pour l’entrée. Elles marchent sans connexion.',
+      ),
+      findsOneWidget,
+    );
+    // L'app est relancée sans réseau : le billet est toujours là.
+    site.coupe = true;
+    await t.pumpWidget(const SizedBox());
+    final deux = Service(MockClient(site.repond));
+    await t.pumpWidget(App(service: deux));
+    await passe(t);
+    deux.portefeuille.onglet.value = 1;
+    await passe(t);
+    await t.tap(find.text('Lagune Jazz').last);
+    await passe(t);
+    expect(find.text('BILLET 1/2'), findsOneWidget);
+    expect(find.text('PAYÉ'), findsNothing);
+  });
+
+  testWidgets('paiement refusé : on peut réessayer', (t) async {
+    final site = Site();
+    await paiementSeul(t, site, (_) async {
+      site.echec = true;
+      return 'REF2';
+    });
+    await payerOrange(t);
+    expect(find.textContaining('n’a pas abouti'), findsOneWidget);
+    expect(find.byType(PageBillet), findsNothing);
+    site.echec = false;
+  });
+
+  testWidgets('page fermée sans payer, puis validé dans une autre app', (
+    t,
+  ) async {
+    final site = Site();
+    await paiementSeul(t, site, (_) async => null);
+    await payerOrange(t);
+    expect(find.text('Vérification du paiement'), findsOneWidget);
+    await passe(t, 12);
+    expect(find.text('Pas encore de paiement reçu'), findsOneWidget);
+    expect(find.text('Reprendre le paiement'), findsOneWidget);
+    site.statut = 'paid';
+    await passe(t, 16);
+    expect(find.byType(PageBillet), findsOneWidget);
+  });
+
+  testWidgets('autre moyen choisi, mais le premier paiement est arrivé', (
+    t,
+  ) async {
+    final site = Site();
+    await paiementSeul(t, site, (_) async => null);
+    await payerOrange(t);
+    await passe(t, 12);
+    await t.tap(find.text('Choisir un autre moyen'));
+    await passe(t, 1);
+    site
+      ..statut = 'paid'
+      ..refusPayer = 'Le temps est écoulé.';
+    await t.ensureVisible(find.text('Carte bancaire'));
+    await t.pump();
+    await t.tap(find.text('Carte bancaire'));
+    await passe(t, 1);
+    await t.tap(find.textContaining('Payer 30'));
+    await passe(t, 6);
+    expect(find.text('Le temps est écoulé'), findsNothing);
+    expect(find.byType(PageBillet), findsOneWidget);
+  });
+
+  testWidgets('argent arrivé trop tard : le remboursement est annoncé', (
+    t,
+  ) async {
+    final site = Site();
+    final s = await paiementSeul(t, site, (_) async {
+      site.statut = 'refund';
+      return 'REF3';
+    });
+    await payerOrange(t);
+    expect(find.text('Ces places ne sont plus libres'), findsOneWidget);
+    await t.tap(find.text('Choisir d’autres places'));
+    await passe(t);
+    s.portefeuille.onglet.value = 1;
+    await passe(t);
+    expect(find.textContaining('nous allons vous rembourser'), findsOneWidget);
+  });
+
+  testWidgets('app fermée pendant le paiement : le billet se retrouve', (
+    t,
+  ) async {
+    final site = Site();
+    // Le prestataire ne revient jamais.
+    await paiementSeul(
+      t,
+      site,
+      (_) => Future.delayed(const Duration(hours: 9), () => null),
+    );
+    await payerOrange(t);
+    await t.pumpWidget(const SizedBox());
+    site.statut = 'paid';
+    final s = Service(MockClient(site.repond));
+    await t.pumpWidget(App(service: s));
+    await passe(t);
+    expect(s.portefeuille.billets.single.commande.payee, isTrue);
+    await t.pump(const Duration(hours: 10));
+  });
+
+  testWidgets('dix minutes passées : retour aux places', (t) async {
+    final site = Site()..restent = 0;
+    await paiementSeul(t, site, (_) async => null);
+    await passe(t);
+    expect(find.byType(PagePaiement), findsNothing);
+  });
+
+  testWidgets('places gratuites : aucun moyen de paiement', (t) async {
+    final site = Site()..gratuit = true;
+    await paiementSeul(t, site, (_) => throw StateError('rien à payer'));
+    expect(find.text('Orange Money'), findsNothing);
+    await t.tap(find.text('Recevoir mes billets'));
+    await passe(t, 6);
+    expect(find.byType(PageBillet), findsOneWidget);
+    expect(find.text('OFFERT'), findsOneWidget);
+  });
+
+  testWidgets('e-mail exigé : rien ne part sans une adresse complète', (
+    t,
+  ) async {
+    final site = Site()..emailExige = true;
+    await paiementSeul(t, site, (_) async => null);
+    Future<void> orange() async {
+      await t.ensureVisible(find.text('Orange Money'));
+      await t.pump();
+      await t.tap(find.text('Orange Money'));
+      await passe(t);
+    }
+
+    await orange();
+    expect(find.text('Entrez votre adresse e-mail.'), findsOneWidget);
+    await t.enterText(find.byType(TextField), 'awa@');
+    await orange();
+    expect(find.text('Cette adresse n’est pas complète.'), findsOneWidget);
+    await t.enterText(find.byType(TextField), ' awa@essai.test ');
+    await payerOrange(t);
+    final corps = jsonDecode(
+      site.recues.lastWhere((r) => r.url.path.endsWith('/pay')).body,
+    );
+    expect(corps['email'], 'awa@essai.test');
+    expect(corps['phone'], '0707070707');
+    site.statut = 'paid';
+    await passe(t, 12);
+    expect(find.byType(PageBillet), findsOneWidget);
+  });
+
+  testWidgets('nouveau téléphone : le billet revient avec le code', (t) async {
+    ecran(t, taille: const Size(320, 568), lettres: 1.3);
+    final site = Site()..statut = 'paid';
+    final s = Service(MockClient(site.repond));
+    await t.pumpWidget(App(service: s));
+    await passe(t);
+    await t.tap(find.text('Mes billets'));
+    await passe(t);
+    await t.ensureVisible(find.text('Retrouver mes billets'));
+    await t.pump();
+    await t.tap(find.text('Retrouver mes billets'));
+    await passe(t);
+    Future<void> bouton(String nom) async {
+      await t.ensureVisible(find.text(nom));
+      await t.pump();
+      await t.tap(find.text(nom));
+      await passe(t);
+    }
+
+    await t.enterText(find.byType(TextField), '0101010101');
+    await bouton('Recevoir le code');
+    expect(find.textContaining('Aucun billet à venir'), findsOneWidget);
+    await t.enterText(find.byType(TextField), 'awa@essai.test');
+    await bouton('Recevoir le code');
+    expect(find.textContaining('a•••@essai.test'), findsOneWidget);
+    await t.enterText(find.byType(TextField), '000000');
+    await passe(t);
+    expect(find.text('Ce code n’est pas le bon.'), findsOneWidget);
+    expect(s.portefeuille.billets, isEmpty);
+    await t.enterText(find.byType(TextField), '123456');
+    await passe(t, 8);
+    expect(find.byType(PageBillet), findsOneWidget);
+    expect(s.portefeuille.billets.single.commande.jeton, 'JETON');
+  });
+
+  testWidgets('paiement fermé par le super admin', (t) async {
+    final site = Site()..moyens = [];
+    await paiementSeul(t, site, (_) async => null);
+    expect(find.textContaining('momentanément indisponible'), findsOneWidget);
+  });
+
+  for (final (nom, taille, lettres) in [
+    ('petit téléphone', const Size(320, 568), 1.0),
+    ('grands caractères', const Size(360, 640), 1.3),
+    ('tablette', const Size(1024, 1366), 1.0),
+  ]) {
+    testWidgets('$nom : rien ne déborde', (t) async {
+      final site = Site();
+      await jusquAuPaiement(
+        t,
+        MockClient(site.repond),
+        taille: taille,
+        lettres: lettres,
+      );
+      await t.ensureVisible(find.text('Orange Money'));
+      await t.pump();
+      await t.tap(find.text('Orange Money'));
+      await passe(t);
+      await composer(t, '0707');
+      await t.tap(find.bySemanticsLabel('Fermer').last);
+      await passe(t);
+      site.statut = 'paid';
+      final nav = t.state<NavigatorState>(find.byType(Navigator));
+      final s = Service(MockClient(site.repond));
+      nav.push(
+        MaterialPageRoute<void>(
+          builder: (_) => PageBillet(
+            evenement: Evenement.lire(jsonDecode(jsonEncode(site.evenement))),
+            commande: Commande.lire(jsonDecode(jsonEncode(site._vue()))),
+            portefeuille: s.portefeuille,
+            imprime: true,
+          ),
+        ),
+      );
+      await passe(t);
+      expect(find.text('BILLET 1/2'), findsOneWidget);
+    });
+  }
+
+  /// Un achat déjà rangé sur le téléphone, dans `dans` jours.
+  Future<Service> avecBillets(WidgetTester t, Site site, List<int> dans) async {
+    ecran(t);
+    final s = Service(MockClient(site.repond));
+    site.statut = 'paid';
+    for (final d in dans) {
+      final e = sortie('Sortie $d', d, libre: true, prix: [15000]);
+      await s.portefeuille.garder(
+        Evenement.lire(jsonDecode(jsonEncode(e))),
+        Commande.lire({...jsonDecode(jsonEncode(site._vue())), 'token': 'J$d'}),
+      );
+    }
+    s.portefeuille.onglet.value = 1;
+    await t.pumpWidget(App(service: s));
+    await passe(t);
+    return s;
+  }
+
+  testWidgets('luminosité : au maximum sur le billet, rendue ensuite', (
+    t,
+  ) async {
+    final feux = <Object?>[];
+    const canal = MethodChannel('8tickets/ecran');
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(canal, (a) async {
+      feux.add(a.arguments);
+      return true;
+    });
+    addTearDown(
+      () => t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        canal,
+        null,
+      ),
+    );
+    final site = Site();
+    await avecBillets(t, site, [3]);
+    expect(feux, isEmpty);
+    await t.tap(find.text('Sortie 3'));
+    await passe(t);
+    expect(feux, [true]);
+    expect(find.text('Luminosité au maximum'), findsOneWidget);
+    // Un seul des deux billets scanné : l'autre reste à montrer.
+    site.entrees = ['2030-01-05T19:42:00.000Z', null];
+    await passe(t, 24);
+    expect(find.text('Bienvenue !'), findsOneWidget);
+    expect(find.text('Entré à 19\u00a0h\u00a042'), findsOneWidget);
+    expect(feux, [true]);
+    site.entrees = ['2030-01-05T19:42:00.000Z', '2030-01-05T19:43:00.000Z'];
+    await passe(t, 24);
+    expect(feux, [true, false]);
+    expect(find.text('Luminosité au maximum'), findsNothing);
+    await t.tap(find.bySemanticsLabel('Fermer le billet'));
+    await passe(t);
+    expect(feux.last, false);
+    expect(find.text('Entré'), findsOneWidget);
+    expect(find.text('Vous êtes entré. Bonne soirée !'), findsOneWidget);
+  });
+
+  testWidgets('sans réseau ni réglage de lumière, le billet s’ouvre', (
+    t,
+  ) async {
+    final site = Site();
+    await avecBillets(t, site, [3]);
+    site.coupe = true;
+    await t.tap(find.text('Sortie 3'));
+    await passe(t, 24);
+    expect(find.text('BILLET 1/2'), findsOneWidget);
+    expect(find.text('Luminosité au maximum'), findsNothing);
+    expect(find.text('Marche sans connexion'), findsOneWidget);
+  });
+
+  testWidgets('les sorties passées sont rangées dessous', (t) async {
+    await avecBillets(t, Site(), [-9, 30, 3, -2]);
+    double y(String mot) => t.getTopLeft(find.text(mot)).dy;
+    final ordre = [
+      for (final m in [
+        'Sortie 3',
+        'Sortie 30',
+        'Déjà passées',
+        'Sortie -2',
+        'Sortie -9',
+      ])
+        y(m),
+    ];
+    expect(ordre, [...ordre]..sort());
+    expect(find.textContaining('4 places prêtes'), findsOneWidget);
+  });
+
+  testWidgets('horaire changé par l’organisateur : le billet suit', (t) async {
+    final site = Site();
+    final s = await avecBillets(t, site, []);
+    final vieux = {...site.evenement, 'title': 'Ancien titre'};
+    await s.portefeuille.garder(
+      Evenement.lire(jsonDecode(jsonEncode(vieux))),
+      Commande.lire(jsonDecode(jsonEncode(site._vue()))),
+    );
+    await s.agenda();
+    await passe(t);
+    expect(s.portefeuille.billets.single.evenement.nom, 'Lagune Jazz');
+  });
+
+  test('le mode essai va jusqu’au billet sans rien envoyer au site', () async {
+    final site = Site();
+    final s = Service(ClientEssai(MockClient(site.repond)));
+    var c = await s.reserver('lagune-jazz', ['Libre A/1', 'Libre B/2']);
+    expect(c.total, 23000);
+    final page = (await s.payer(c.jeton, 'wave', '0707070707'))!;
+    expect(page.isScheme('data'), isTrue);
+    expect((await s.confirmer(c.jeton, 'ESSAI-NON')).echec, isTrue);
+    c = await s.confirmer(c.jeton, 'ESSAI-OUI');
+    expect(c.payee, isTrue);
+    expect(Qr.lire(c.sieges.first.qr!).taille, 25);
+    expect(site.recues.every((r) => r.method == 'GET'), isTrue);
+    final liens = RegExp(
+      'href="([^"]+)"',
+    ).allMatches(page.data!.contentAsString(encoding: utf8));
+    expect(
+      [for (final l in liens) referenceDeRetour(Uri.parse(l[1]!), c.jeton)],
+      ['ESSAI-OUI', 'ESSAI-NON'],
+    );
+  });
+
+  test('retour du prestataire et apps de paiement', () {
+    Uri u(String s) => Uri.parse(s);
+    expect(
+      referenceDeRetour(u('$site/commande/J/8TREF?reference=R1&x=2'), 'J'),
+      'R1',
+    );
+    expect(referenceDeRetour(u('$site/commande/J/8TREF'), 'J'), '');
+    expect(
+      referenceDeRetour(u('$site/commande/AUTRE/R?reference=1'), 'J'),
+      null,
+    );
+    expect(
+      referenceDeRetour(u('https://faux.com/commande/J/R?reference=1'), 'J'),
+      null,
+    );
+    expect(adresseApp(u('https://pay.wave.com/c/1')), null);
+    expect(adresseApp(u('wave://capture/x')), u('wave://capture/x'));
+    expect(
+      adresseApp(u('intent://capture/x#Intent;scheme=wave;package=com.w;end')),
+      u('wave://capture/x'),
+    );
+  });
+
+  test('le détail de la commande : quantité, catégorie, places', () {
+    Map<String, Object> s(String id, String c, int p) => {
+      'id': id,
+      'category': c,
+      'priceXof': p,
+    };
+    final l = Commande.lire({
+      ...Site()._vue(),
+      'seats': [
+        s('I5-10', 'Cat. 1', 12000),
+        s('I5-9', 'Cat. 1', 12000),
+        s('J2-3', 'Cat. 1', 12000),
+        s('Fosse/8', 'Or', 25000),
+        s('Libre A/2', 'Libre', 0),
+        s('Libre A/3', 'Libre', 0),
+      ],
+    }).lots;
+    expect(
+      [for (final x in l) (x.nombre, x.categorie, x.total)],
+      [(1, 'Or', 25000), (3, 'Cat. 1', 36000), (2, 'Libre', 0)],
+    );
+    expect(l[0].ou, 'Fosse, debout');
+    expect(l[1].ou, 'Bloc I, rang 5, sièges 9 et 10\nBloc J, rang 2, siège 3');
+    expect(l[2].ou, 'Placement libre');
+  });
+
+  test('les noms de places du billet', () {
+    (String, String) ou(String id) =>
+        Siege.lire({'id': id, 'category': 'Or'}).ou;
+    expect(ou('AB12-7'), ('Bloc AB', 'rang 12 · siège 7'));
+    expect(ou('Fosse/12'), ('Fosse', 'Debout'));
+    expect(ou('Libre A/3'), ('Catégorie', 'Placement libre'));
+  });
+}

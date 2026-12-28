@@ -1,0 +1,421 @@
+import 'dart:math';
+import 'dart:ui';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import 'agenda.dart';
+import 'billet.dart';
+import 'briques.dart';
+import 'evenement.dart';
+import 'portefeuille.dart';
+import 'retrouver.dart';
+import 'service.dart';
+import 'talon.dart';
+import 'theme.dart';
+
+/// Les deux onglets de l'app.
+class Accueil extends StatefulWidget {
+  const Accueil({super.key, required this.service});
+  final Service service;
+
+  @override
+  State<Accueil> createState() => _AccueilState();
+}
+
+class _AccueilState extends State<Accueil> {
+  late final Portefeuille _p = widget.service.portefeuille;
+  late final _reveil = AppLifecycleListener(onResume: _p.reprendre);
+
+  @override
+  void initState() {
+    super.initState();
+    _reveil;
+    _p.reprendre();
+  }
+
+  @override
+  void dispose() {
+    _reveil.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnnotatedRegion(
+    value: SystemUiOverlayStyle.dark,
+    child: ListenableBuilder(
+      listenable: Listenable.merge([_p, _p.onglet]),
+      builder: (context, _) {
+        final onglet = _p.onglet.value;
+        return Scaffold(
+          extendBody: true,
+          body: IndexedStack(
+            index: onglet,
+            children: [
+              TickerMode(
+                enabled: onglet == 0,
+                child: PageAgenda(service: widget.service),
+              ),
+              PageBillets(service: widget.service),
+            ],
+          ),
+          bottomNavigationBar: _Barre(
+            onglet: onglet,
+            billets: _aVenir(_p),
+            choisir: (i) {
+              _p.onglet.value = i;
+              if (i == 1) _p.reprendre();
+            },
+          ),
+        );
+      },
+    ),
+  );
+}
+
+bool _encore(Achat a) => a.commande.payee && !_passe(a);
+
+bool _passe(Achat a) => a.evenement.debut.isBefore(
+  DateTime.now().subtract(const Duration(hours: 12)),
+);
+
+/// Nombre de places prêtes pour l'entrée.
+int _aVenir(Portefeuille p) => p.billets
+    .where(_encore)
+    .expand((a) => a.commande.sieges)
+    .where((s) => s.entree == null)
+    .length;
+
+class _Barre extends StatelessWidget {
+  const _Barre({
+    required this.onglet,
+    required this.billets,
+    required this.choisir,
+  });
+  final int onglet, billets;
+  final ValueChanged<int> choisir;
+
+  /// Une barre flottante : la pastille rouge glisse d'un onglet à l'autre.
+  @override
+  Widget build(BuildContext context) {
+    final duree = Duration(milliseconds: calme(context) ? 0 : 550);
+    Widget bouton(int i, Icone icone, String nom, [int n = 0]) {
+      final ici = i == onglet, couleur = ici ? Colors.white : C.vin;
+      return Expanded(
+        child: Appui(
+          label: n > 0 ? '$nom, $n' : nom,
+          choisi: ici,
+          onTap: () => choisir(i),
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  children: [
+                    AnimatedScale(
+                      scale: ici ? 1.1 : 1,
+                      duration: duree,
+                      curve: ressort,
+                      child: Dessin(icone, taille: 23, couleur: couleur),
+                    ),
+                    const SizedBox(width: 9),
+                    Text(
+                      nom,
+                      maxLines: 1,
+                      style: texte(14.5, couleur: couleur, gras: true),
+                    ),
+                    if (n > 0) ...[
+                      const SizedBox(width: 7),
+                      Container(
+                        constraints: const BoxConstraints(minWidth: 20),
+                        height: 20,
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: ici ? Colors.white : C.rouge,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          '$n',
+                          textScaler: TextScaler.noScaling,
+                          style: texte(
+                            11.5,
+                            couleur: ici ? C.rouge : Colors.white,
+                            gras: true,
+                            hauteur: 1,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        22,
+        0,
+        22,
+        max(MediaQuery.paddingOf(context).bottom - 8, 14),
+      ),
+      child: Center(
+        heightFactor: 1,
+        child: Container(
+          constraints: const BoxConstraints(maxWidth: 420),
+          height: 66,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(33),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x402A060C),
+                blurRadius: 34,
+                offset: Offset(0, 14),
+              ),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(33),
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+              child: Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: const Color(0xE0FFFFFF),
+                  borderRadius: BorderRadius.circular(33),
+                  border: Border.all(color: const Color(0x99FFFFFF)),
+                ),
+                child: Stack(
+                  children: [
+                    AnimatedAlign(
+                      alignment: Alignment(onglet == 0 ? -1 : 1, 0),
+                      duration: duree,
+                      curve: const Cubic(.3, 1.25, .4, 1),
+                      child: const FractionallySizedBox(
+                        widthFactor: .5,
+                        heightFactor: 1,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: C.rouge,
+                            borderRadius: BorderRadius.all(Radius.circular(27)),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Color(0x55E31837),
+                                blurRadius: 14,
+                                offset: Offset(0, 5),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        bouton(0, Icone.agenda, 'Agenda'),
+                        bouton(1, Icone.billet, 'Mes billets', billets),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class PageBillets extends StatelessWidget {
+  const PageBillets({super.key, required this.service});
+  final Service service;
+  Portefeuille get portefeuille => service.portefeuille;
+
+  void _retrouver(BuildContext context) => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      fullscreenDialog: true,
+      builder: (_) => PageRetrouver(service: service),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final l = portefeuille.billets, n = _aVenir(portefeuille);
+    return SafeArea(
+      bottom: false,
+      child: l.isEmpty
+          ? _vide(context)
+          : ListView(
+              padding: EdgeInsets.fromLTRB(
+                20,
+                14,
+                20,
+                MediaQuery.paddingOf(context).bottom + 24,
+              ),
+              children: [
+                Text('Mes billets', style: titre(34, hauteur: 1)),
+                const SizedBox(height: 8),
+                Text(switch (n) {
+                  0 =>
+                    l.any(_encore)
+                        ? 'Vous êtes entré. Bonne soirée !'
+                        : 'Aucune sortie à venir.',
+                  1 =>
+                    '1 place prête pour l’entrée. Elle marche sans connexion.',
+                  _ =>
+                    '$n places prêtes pour l’entrée. Elles marchent sans connexion.',
+                }, style: texte(15, couleur: C.doux)),
+                const SizedBox(height: 16),
+                for (final (i, a) in l.indexed) ...[
+                  // Les sorties passées se rangent à part, sous les autres.
+                  if (_passe(a) && (i == 0 || !_passe(l[i - 1])))
+                    Padding(
+                      padding: EdgeInsets.only(
+                        top: i == 0 ? 0 : 10,
+                        bottom: 12,
+                      ),
+                      child: Text('Déjà passées', style: titre(20)),
+                    ),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 14),
+                    child: Montee(rang: i, child: _souche(context, a)),
+                  ),
+                ],
+                const SizedBox(height: 6),
+                Bouton(
+                  'Retrouver un autre billet',
+                  clair: true,
+                  onTap: () => _retrouver(context),
+                ),
+                const SizedBox(height: 10),
+                const Center(child: LiensLegaux()),
+              ],
+            ),
+    );
+  }
+
+  Widget _souche(BuildContext context, Achat a) {
+    final e = a.evenement, n = a.commande.sieges.length;
+    return Appui(
+      onTap: a.commande.payee
+          ? () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                fullscreenDialog: true,
+                builder: (_) => PageBillet(
+                  evenement: e,
+                  commande: a.commande,
+                  portefeuille: portefeuille,
+                ),
+              ),
+            )
+          : null,
+      child: Opacity(
+        opacity: _passe(a) && a.commande.payee ? .55 : 1,
+        child: FormeBillet(
+          gauche: Row(
+            children: [
+              Vignette(e),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      e.nom,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: titre(17),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      a.commande.aRembourser
+                          ? 'Paiement arrivé trop tard : nous allons vous rembourser.'
+                          : '${dateCourte(e.jour)} · ${heure(e.debut)}\n${e.lieu}',
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: texte(12.5, couleur: C.doux),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          droite: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: a.commande.aRembourser
+                ? [
+                    FittedBox(
+                      child: Text(
+                        francs(a.commande.total),
+                        style: titre(19, couleur: C.rouge),
+                      ),
+                    ),
+                    Text('à rembourser', style: texte(11, gras: true)),
+                  ]
+                : a.commande.toutEntre
+                ? [
+                    const Dessin(Icone.coche, taille: 26, trait: 3),
+                    Text('Entré', style: texte(11.5, gras: true)),
+                  ]
+                : [
+                    Text('$n', style: titre(24, couleur: C.rouge)),
+                    Text(
+                      n > 1 ? 'places' : 'place',
+                      style: texte(11.5, gras: true),
+                    ),
+                  ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _vide(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Mes billets', style: titre(34, hauteur: 1)),
+        Expanded(
+          child: Center(
+            child: SingleChildScrollView(
+              child: Column(
+                children: [
+                  const Dessin(Icone.billet, taille: 56, trait: 1.4),
+                  const SizedBox(height: 14),
+                  Text('Pas encore de billet', style: titre(22)),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Vos places achetées apparaîtront ici.',
+                    textAlign: TextAlign.center,
+                    style: texte(15, couleur: C.doux),
+                  ),
+                  const SizedBox(height: 22),
+                  Bouton(
+                    'Voir l’agenda',
+                    onTap: () => portefeuille.onglet.value = 0,
+                  ),
+                  const SizedBox(height: 10),
+                  Bouton(
+                    'Retrouver mes billets',
+                    clair: true,
+                    onTap: () => _retrouver(context),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const Center(child: LiensLegaux()),
+        const SizedBox(height: 90),
+      ],
+    ),
+  );
+}
