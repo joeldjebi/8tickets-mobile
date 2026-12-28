@@ -9,6 +9,7 @@ import 'billet.dart';
 import 'briques.dart';
 import 'evenement.dart';
 import 'portefeuille.dart';
+import 'push.dart';
 import 'retrouver.dart';
 import 'service.dart';
 import 'talon.dart';
@@ -33,10 +34,45 @@ class _AccueilState extends State<Accueil> {
     super.initState();
     _reveil;
     _p.reprendre();
+    _p.addListener(_messageTouche);
+    widget.service.cloche.billet.addListener(_messageTouche);
+    _messageTouche();
+  }
+
+  /// Un message du site a été touché : on ouvre son billet, dès qu'il est lu.
+  void _messageTouche() {
+    final cible = widget.service.cloche.billet;
+    final r = cible.value;
+    if (r == null) return;
+    final a = _p.billets
+        .where((a) => a.commande.payee && repere(a.commande.jeton) == r)
+        .firstOrNull;
+    if (a == null) return;
+    cible.value = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _p.onglet.value = 1;
+      Navigator.of(context)
+        ..popUntil((p) => p.isFirst)
+        ..push(
+          MaterialPageRoute<void>(
+            fullscreenDialog: true,
+            builder: (_) => PageBillet(
+              evenement: a.evenement,
+              commande: a.commande,
+              portefeuille: _p,
+            ),
+          ),
+        );
+    });
+    // Écran immobile : sans cela, rien ne se passerait avant le prochain mouvement.
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   @override
   void dispose() {
+    _p.removeListener(_messageTouche);
+    widget.service.cloche.billet.removeListener(_messageTouche);
     _reveil.dispose();
     super.dispose();
   }

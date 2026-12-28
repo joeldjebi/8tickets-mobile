@@ -131,7 +131,12 @@ void main() {
       'taken': ['B1-1'],
     };
     await ouvrir(t, salle('anoumabo'));
-    expect(find.text('Encore 2 à choisir'), findsOneWidget);
+    await t.tap(find.bySemanticsLabel('Ajouter une place'));
+    await t.pumpAndSettle();
+    await t.tap(find.bySemanticsLabel('Ajouter une place'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Salle'));
+    await t.pumpAndSettle();
     await t.tap(find.text('Choisir pour moi'));
     await t.pumpAndSettle();
     final deux = regard(t).choisies.toList();
@@ -139,7 +144,7 @@ void main() {
     expect(deux.every((s) => s.cat == 1), isTrue);
     expect(deux[1].num, deux[0].num + 1);
     expect(deux[1].rang, deux[0].rang);
-    expect(find.text('2 sur 2 places + 500\u00a0F de frais'), findsOneWidget);
+    expect(find.text('2 places + 500\u00a0F de frais'), findsOneWidget);
     expect(find.text('4\u00a0500\u00a0F'), findsNWidgets(2));
     await t.tap(find.text('Ma vue'));
     await t.pumpAndSettle();
@@ -153,7 +158,44 @@ void main() {
     expect(choix(t), [deux.last.id]);
     expect(regard(t).depuis, isNull);
     expect(find.textContaining('vient d’être prise'), findsOneWidget);
-    expect(find.text('Encore 1 à choisir'), findsOneWidget);
+    expect(find.text('Continuer'), findsOneWidget);
+  });
+
+  testWidgets('le compteur part de zéro et suit les places choisies', (
+    t,
+  ) async {
+    await ouvrir(t, salle('anoumabo'));
+    // À l'arrivée, rien n'est choisi et le compteur le dit.
+    expect(find.text('0'), findsOneWidget);
+    expect(find.text('0 place'), findsOneWidget);
+    expect(find.text('Choisissez une place'), findsOneWidget);
+    final plus = find.bySemanticsLabel('Ajouter une place'),
+        moins = find.bySemanticsLabel('Retirer une place');
+    await t.tap(plus);
+    await t.pumpAndSettle();
+    expect(choix(t), hasLength(1));
+    expect(find.text('Continuer'), findsOneWidget);
+    await t.tap(plus);
+    await t.pumpAndSettle();
+    final cote = regard(t).choisies.toList();
+    expect(cote[1].rang, cote[0].rang);
+    expect((cote[1].num - cote[0].num).abs(), 1);
+    await t.tap(moins);
+    await t.tap(moins);
+    await t.pumpAndSettle();
+    expect(choix(t), isEmpty);
+    expect(find.text('Choisissez une place'), findsOneWidget);
+    for (var i = 0; i < 9; i++) {
+      await t.tap(plus);
+      await t.pumpAndSettle();
+    }
+    expect(choix(t).toSet(), hasLength(8));
+    for (var i = 0; i < 6; i++) {
+      await t.tap(moins);
+      await t.pumpAndSettle();
+    }
+    expect(find.text('2'), findsOneWidget);
+    expect(find.text('Continuer'), findsOneWidget);
   });
 
   testWidgets('au doigt : bloc, sièges, prise, autre catégorie', (t) async {
@@ -176,13 +218,14 @@ void main() {
     await toucher(t, x.id);
     await toucher(t, y.id);
     expect(choix(t), [x.id, y.id]);
-    // Une troisième remplace la première ; retoucher une place la retire.
+    // Une troisième s'ajoute, le compteur suit ; retoucher une place la retire.
     await toucher(t, z.id);
-    expect(choix(t), [y.id, z.id]);
+    expect(choix(t), [x.id, y.id, z.id]);
+    expect(find.text('3'), findsOneWidget);
     await toucher(t, z.id);
-    expect(choix(t), [y.id]);
+    expect(choix(t), [x.id, y.id]);
     await toucher(t, 'B1-3');
-    expect(choix(t), [y.id]);
+    expect(choix(t), [x.id, y.id]);
     expect(find.text('Cette place est déjà prise'), findsOneWidget);
     await toucher(t, autre.id);
     expect(choix(t), [autre.id]);

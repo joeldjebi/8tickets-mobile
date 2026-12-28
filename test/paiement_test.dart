@@ -14,10 +14,12 @@ import 'package:mobile_tickets/commande.dart';
 import 'package:mobile_tickets/ecran.dart';
 import 'package:mobile_tickets/essai.dart';
 import 'package:mobile_tickets/evenement.dart';
+import 'package:mobile_tickets/favoris.dart';
 import 'package:mobile_tickets/main.dart';
 import 'package:mobile_tickets/paiement.dart';
 import 'package:mobile_tickets/places.dart';
 import 'package:mobile_tickets/prestataire.dart';
+import 'package:mobile_tickets/push.dart';
 import 'package:mobile_tickets/service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -27,6 +29,32 @@ final signes = <String>[];
 
 String nomDe(String cle) =>
     sha256.convert(utf8.encode(cle)).toString().substring(0, 16);
+
+/// Le téléphone, sans Apple ni Google.
+class FausseCloche extends Cloche {
+  int demandes = 0;
+  @override
+  Future<bool> demander() async {
+    demandes++;
+    return true;
+  }
+
+  @override
+  Future<void> poser(List<Rappel> liste) async {}
+}
+
+class FauxPush implements Push {
+  String? donnee = 'ADRESSE-1';
+  void Function()? change;
+  @override
+  Future<bool> ouvrir({void Function()? change}) async {
+    this.change = change ?? this.change;
+    return true;
+  }
+
+  @override
+  Future<String?> adresse() async => donnee;
+}
 
 /// Le site, tel que l'app le voit : une seule commande à la fois.
 class Site {
@@ -848,6 +876,88 @@ void main() {
       [for (final l in liens) referenceDeRetour(Uri.parse(l[1]!), c.jeton)],
       ['ESSAI-OUI', 'ESSAI-NON'],
     );
+  });
+
+  test('messages : ce téléphone est donné au site une seule fois', () async {
+    final site = Site()..statut = 'paid';
+    final push = FauxPush()..donnee = null;
+    final s = Service(MockClient(site.repond), FausseCloche(), push);
+    final e = Evenement.lire(jsonDecode(jsonEncode(site.evenement)));
+    final c = Commande.lire(jsonDecode(jsonEncode(site._vue())));
+    List<Map> donnees() => [
+      for (final r in site.recues)
+        if (r.url.path.endsWith('/orders/JETON/push'))
+          jsonDecode(r.body) as Map,
+    ];
+    final p = s.portefeuille;
+    // Apple n'a pas encore donné d'adresse : rien ne part, rien ne casse.
+    await p.garder(e, c);
+    await p.prevenir();
+    expect(donnees(), isEmpty);
+    push.donnee = 'ADRESSE-1';
+    // Le site ne répond pas : ce sera pour la prochaine fois.
+    site.coupe = true;
+    await p.prevenir();
+    site.coupe = false;
+    site.recues.clear();
+    await p.prevenir();
+    await p.prevenir();
+    expect(donnees(), hasLength(1));
+    expect(donnees().single['token'], 'ADRESSE-1');
+    // Nouvelle adresse : le site doit la connaître.
+    push.donnee = 'ADRESSE-2';
+    push.change!();
+    await p.prevenir();
+    expect(donnees(), hasLength(2));
+    expect(donnees().last['token'], 'ADRESSE-2');
+  });
+
+  testWidgets('messages : toucher un message ouvre son billet', (t) async {
+    ecran(t);
+    final site = Site()..statut = 'paid';
+    final cloche = FausseCloche();
+    final s = Service(MockClient(site.repond), cloche, FauxPush());
+    await s.portefeuille.garder(
+      Evenement.lire(jsonDecode(jsonEncode(site.evenement))),
+      Commande.lire(jsonDecode(jsonEncode(site._vue()))),
+    );
+    await t.pumpWidget(App(service: s));
+    await passe(t);
+    cloche.billet.value = repere('AUTRE');
+    await passe(t);
+    expect(find.byType(PageBillet), findsNothing);
+    cloche.billet.value = repere('JETON');
+    await passe(t);
+    expect(find.byType(PageBillet), findsOneWidget);
+    expect(cloche.billet.value, isNull);
+    // Un billet simplement rouvert ne redemande rien.
+    await t.pump(const Duration(seconds: 5));
+    expect(cloche.demandes, 0);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('messages : la permission est demandée quand le billet sort', (
+    t,
+  ) async {
+    ecran(t);
+    final site = Site()..statut = 'paid';
+    final cloche = FausseCloche();
+    final s = Service(MockClient(site.repond), cloche, FauxPush());
+    await t.pumpWidget(
+      MaterialApp(
+        home: PageBillet(
+          evenement: Evenement.lire(jsonDecode(jsonEncode(site.evenement))),
+          commande: Commande.lire(jsonDecode(jsonEncode(site._vue()))),
+          portefeuille: s.portefeuille,
+          imprime: true,
+        ),
+      ),
+    );
+    await t.pump(const Duration(seconds: 2));
+    expect(cloche.demandes, 0);
+    await t.pump(const Duration(seconds: 3));
+    expect(cloche.demandes, 1);
+    await t.pumpWidget(const SizedBox());
   });
 
   test('retour du prestataire et apps de paiement', () {

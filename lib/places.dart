@@ -16,6 +16,7 @@ import 'vue_salle.dart';
 
 /// Huit places au plus par commande, comme sur le site.
 const _maximum = 8;
+const _plein = 'Huit places maximum par commande';
 
 String _pluriel(int n) => n > 1 ? '$n places' : '$n place';
 
@@ -45,7 +46,7 @@ class _PagePlacesState extends State<PagePlaces> with WidgetsBindingObserver {
   final _page = GlobalKey(), _vue = GlobalKey(), _cible = GlobalKey();
   final _vols = <(int, Offset, Offset)>[];
   late final Timer _releve;
-  int _combien = 2, _cat = -1, _frais = 0, _secousse = 0, _n = 0;
+  int _cat = -1, _frais = 0, _secousse = 0, _n = 0;
 
   /// Change à chaque geste : arrête un « Choisir pour moi » en cours.
   int _geste = 0;
@@ -206,13 +207,52 @@ class _PagePlacesState extends State<PagePlaces> with WidgetsBindingObserver {
     _regard.rafraichir();
   }
 
-  void _changerNombre(int d) {
+  /// « + » : une place de plus, à côté des miennes si possible.
+  void _encore() {
     _geste++;
+    if (_choisies.length >= _maximum) return _refuser(_plein);
+    final s = _suivante();
+    if (s == null) return _refuser('Plus de place libre dans cette catégorie');
     setState(() {
-      _combien = (_combien + d).clamp(1, _maximum);
-      if (_choisies.length > _combien) {
-        _choisies.removeRange(_combien, _choisies.length);
+      if (_choisies.isEmpty && !s.debout) _regard.approcher(s.bloc);
+      _ajouter(s);
+    });
+  }
+
+  Place? _suivante() {
+    if (_choisies.isEmpty) {
+      // De préférence avec un siège libre à côté, pour la suite.
+      return (_salle.meilleures(_cat, 2) ?? _salle.meilleures(_cat, 1))?.first;
+    }
+    double loin(Place s) => _choisies.fold(double.infinity, (m, c) {
+      final voisine =
+          s.bloc == c.bloc && s.rang == c.rang && (s.num - c.num).abs() == 1;
+      if (voisine) return -1;
+      final x = s.x - c.x, y = s.y - c.y, z = s.z - c.z;
+      return min(m, x * x + y * y + z * z);
+    });
+    Place? choix;
+    var score = double.infinity;
+    for (final s in _salle.places) {
+      if (s.cat != _cat || s.prise || s.horsVente || _choisies.contains(s)) {
+        continue;
       }
+      final d = loin(s);
+      if (d < score) {
+        score = d;
+        choix = s;
+      }
+    }
+    return choix;
+  }
+
+  /// « − » : la dernière place choisie s'en va.
+  void _retirer() {
+    _geste++;
+    HapticFeedback.lightImpact();
+    setState(() {
+      final s = _choisies.removeLast();
+      if (_regard.depuis == s) _regard.asseoir(null);
     });
     _regard.rafraichir();
   }
@@ -251,20 +291,18 @@ class _PagePlacesState extends State<PagePlaces> with WidgetsBindingObserver {
       _categorie(s.cat);
       _annoncer('Catégorie changée : ${_e.categories[s.cat].nom}');
     }
-    setState(() {
-      if (_choisies.remove(s)) {
-        HapticFeedback.lightImpact();
-        _regard.rafraichir();
-        return;
-      }
-      if (_choisies.length >= _combien) _choisies.removeAt(0);
-      _ajouter(s);
-    });
+    if (_choisies.contains(s)) {
+      HapticFeedback.lightImpact();
+      setState(() => _choisies.remove(s));
+      return _regard.rafraichir();
+    }
+    if (_choisies.length >= _maximum) return _refuser(_plein);
+    setState(() => _ajouter(s));
   }
 
   Future<void> _pourMoi() async {
     final geste = ++_geste,
-        choix = _salle.meilleures(_cat, _combien),
+        choix = _salle.meilleures(_cat, max(1, _choisies.length)),
         vite = calme(context);
     if (choix == null) {
       return _refuser(
@@ -290,7 +328,7 @@ class _PagePlacesState extends State<PagePlaces> with WidgetsBindingObserver {
   void _plus(int i) {
     final b = _salle.blocs[i], n = _dans(i);
     if (_choisies.length >= _maximum) {
-      return _refuser('Huit places maximum par commande');
+      return _refuser(_plein);
     }
     final s = b.places
         .where((s) => !s.prise && !_choisies.contains(s))
@@ -506,10 +544,10 @@ class _PagePlacesState extends State<PagePlaces> with WidgetsBindingObserver {
       Expanded(child: Text('Combien de places ?', style: titre(17))),
       const SizedBox(width: 10),
       _Compteur(
-        _combien,
+        _choisies.length,
         nom: 'place',
-        onMoins: _combien > 1 ? () => _changerNombre(-1) : null,
-        onPlus: _combien < _maximum ? () => _changerNombre(1) : null,
+        onMoins: _choisies.isEmpty ? null : _retirer,
+        onPlus: _choisies.length < _maximum ? _encore : null,
       ),
     ],
   );
@@ -787,9 +825,9 @@ class _PagePlacesState extends State<PagePlaces> with WidgetsBindingObserver {
           ? 'Bloc ${b.id} · rien de libre en $c'
           : 'Bloc ${b.id} · $n ${n > 1 ? 'libres' : 'libre'} en $c';
     }
-    return _choisies.length < _combien
+    return _choisies.isEmpty
         ? 'Touchez un bloc, puis vos sièges'
-        : _combien > 1
+        : _choisies.length > 1
         ? 'Vos places sont choisies'
         : 'Votre place est choisie';
   }
@@ -844,7 +882,7 @@ class _PagePlacesState extends State<PagePlaces> with WidgetsBindingObserver {
   }
 
   Widget _pied() {
-    final n = _choisies.length, manque = _libre ? 1 - n : _combien - n;
+    final n = _choisies.length;
     final frais = _total > 0 && _frais > 0
         ? ' + ${francs(_frais)} de frais'
         : '';
@@ -867,7 +905,7 @@ class _PagePlacesState extends State<PagePlaces> with WidgetsBindingObserver {
                   children: [
                     Montant(_total, style: titre(22, hauteur: 1.1)),
                     Text(
-                      '${_libre ? _pluriel(n) : '$n sur ${_pluriel(_combien)}'}$frais',
+                      '${_pluriel(n)}$frais',
                       style: texte(12.5, couleur: C.doux, hauteur: 1.2),
                     ),
                   ],
@@ -879,13 +917,8 @@ class _PagePlacesState extends State<PagePlaces> with WidgetsBindingObserver {
                   minWidth: 160,
                   maxWidth: MediaQuery.sizeOf(context).width * .56,
                 ),
-                child: manque > 0
-                    ? Bouton(
-                        _libre
-                            ? 'Choisissez une place'
-                            : 'Encore $manque à choisir',
-                        onTap: null,
-                      )
+                child: n == 0
+                    ? const Bouton('Choisissez une place', onTap: null)
                     : Bouton(
                         _occupe ? 'Un instant…' : 'Continuer',
                         icone: _occupe ? null : Icone.fleche,

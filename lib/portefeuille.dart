@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'cle.dart';
 import 'commande.dart';
 import 'evenement.dart';
+import 'push.dart';
 import 'service.dart';
 
 class Achat {
@@ -79,6 +80,7 @@ class Portefeuille extends ChangeNotifier {
     await charger();
     _achats[c.jeton] = Achat(e, c, _achats[c.jeton]?.date ?? DateTime.now());
     await _ecrire();
+    unawaited(prevenir());
   }
 
   /// Ramène sur ce téléphone les billets que le code reçu par e-mail donne le droit de voir.
@@ -189,6 +191,53 @@ class Portefeuille extends ChangeNotifier {
     Siege s,
   ) async => _retenir(e, c, await _service.reprendre(c.jeton, cle, s.ref!));
 
+  // ---------- Messages du site ----------
+  static const _clePush = 'push';
+  Future<void> _file = Future.value();
+
+  /// Le site saura prévenir ce téléphone. Chaque commande n'est donnée qu'une fois,
+  /// puis de nouveau si elle est payée, si la sortie change ou si l'adresse change.
+  Future<void> prevenir() => _file = _file.then((_) => _prevenir());
+  Future<void> _prevenir() async {
+    final push = _service.push;
+    if (push == null) return;
+    await charger();
+    final suivis = [
+      for (final a in _achats.values)
+        if (a.evenement.debut.isAfter(DateTime.now()) &&
+            const {'paid', 'pending'}.contains(a.commande.statut))
+          a,
+    ];
+    if (suivis.isEmpty) return;
+    final adresse = await push.ouvrir(change: () => unawaited(prevenir()))
+        ? await push.adresse()
+        : null;
+    if (adresse == null) return;
+    final garde = await SharedPreferences.getInstance();
+    final faits = {...?garde.getStringList(_clePush)};
+    final encore = <String>{};
+    for (final a in suivis) {
+      final c = a.commande;
+      final fait = repere(
+        '${c.jeton} ${c.statut} $adresse ${a.evenement.debut} ${a.evenement.lieu}',
+      );
+      if (!faits.contains(fait)) {
+        try {
+          await _service.prevenir(c.jeton, adresse, Push.plateforme);
+        } catch (_) {
+          continue; // Repris à la prochaine ouverture.
+        }
+      }
+      encore.add(fait);
+    }
+    await garde.setStringList(_clePush, encore.toList());
+  }
+
+  /// Demande au téléphone le droit d'afficher les messages.
+  Future<void> demanderMessages() async {
+    if (_service.push != null) await _service.cloche.demander();
+  }
+
   bool _reprise = false;
 
   /// Demande au site ce que sont devenus les paiements restés sans réponse.
@@ -226,6 +275,7 @@ class Portefeuille extends ChangeNotifier {
       if (change) await _ecrire();
     } finally {
       _reprise = false;
+      unawaited(prevenir());
     }
   }
 }

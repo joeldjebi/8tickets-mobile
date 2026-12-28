@@ -56,7 +56,7 @@ class _PageBilletState extends State<PageBillet>
   Cle? _cle;
   bool _sansCle = false, _occupe = false;
   String _erreur = '';
-  Timer? _seconde;
+  Timer? _seconde, _messages;
   bool get _ici => _cle != null && _c.porteur == _cle!.nom;
   bool get _visible =>
       _c.apparition == null || !Horloge.maintenant.isBefore(_c.apparition!);
@@ -67,6 +67,12 @@ class _PageBilletState extends State<PageBillet>
     unawaited(_eclairer());
     if (_c.renforce) unawaited(_renforcer());
     unawaited(_relire());
+    // Le billet vient de sortir : c'est le moment où un message a du sens.
+    if (widget.imprime) {
+      _messages = Timer(const Duration(seconds: 4), () {
+        unawaited(widget.portefeuille.demanderMessages());
+      });
+    }
     _releve = Timer.periodic(const Duration(seconds: 6), (_) => _relire());
   }
 
@@ -228,6 +234,7 @@ class _PageBilletState extends State<PageBillet>
   @override
   void dispose() {
     _releve.cancel();
+    _messages?.cancel();
     _seconde?.cancel();
     if (_c.renforce) unawaited(proteger(false));
     unawaited(pleinFeu(false));

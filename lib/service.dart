@@ -11,6 +11,7 @@ import 'essai.dart';
 import 'evenement.dart';
 import 'favoris.dart';
 import 'portefeuille.dart';
+import 'push.dart';
 
 /// Autre serveur pour un essai : flutter run --dart-define=SITE=http://localhost:3100
 const site = String.fromEnvironment(
@@ -58,9 +59,19 @@ class Prises {
 }
 
 class Service {
-  Service([http.Client? client, Cloche? cloche])
-    : _client = client ?? (essai ? ClientEssai() : http.Client()),
-      favoris = Favoris(cloche ?? Cloche());
+  factory Service([http.Client? client, Cloche? cloche, Push? push]) {
+    final c = cloche ?? Cloche();
+    return Service._(
+      client ?? (essai ? ClientEssai() : http.Client()),
+      c,
+      // En essai et dans les tests, les commandes n'existent pas sur le site.
+      push ?? (client == null && !essai ? Push(c) : null),
+    );
+  }
+  Service._(this._client, this.cloche, this.push) : favoris = Favoris(cloche);
+
+  final Cloche cloche;
+  final Push? push;
   final http.Client _client;
   late final portefeuille = Portefeuille(this);
   final Favoris favoris;
@@ -166,6 +177,10 @@ class Service {
   /// Ce que sont devenus les billets : entrées, téléphone porteur, envois.
   Future<Map<String, dynamic>> etat(String jeton) async =>
       await _get('orders/$jeton/tickets/screen') as Map<String, dynamic>;
+
+  /// Donne l'adresse de ce téléphone, pour les messages de cette commande.
+  Future<void> prevenir(String jeton, String adresse, String plateforme) =>
+      _post('orders/$jeton/push', {'token': adresse, 'platform': plateforme});
 
   // ---------- Billets renforcés ----------
   /// Met les billets sur ce téléphone. Un autre les porte déjà : il faut le code reçu par e-mail.

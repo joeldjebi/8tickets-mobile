@@ -13,6 +13,10 @@ Agenda (`lib/agenda.dart`) : tout défile sauf le ruban des jours, qui s'affine 
 
 Favoris (`lib/favoris.dart`) : gardés sur le téléphone, sans compte ni serveur. Le téléphone programme lui-même un rappel la veille à 17 h, et un autre à l'ouverture de la vente si sa date est fixée. Ils sont refaits à chaque lecture de l'agenda.
 
+Messages du site (`lib/push.dart`) : billets prêts, QR code arrivé, date ou lieu changés. L'app donne au site l'adresse Firebase du téléphone pour chacune de ses commandes ; le site envoie, et toucher le message ouvre le billet. La permission est demandée quand un premier billet sort. Projet Firebase `tickets-709a2`, réglages dans `ios/Runner/GoogleService-Info.plist` et `android/app/google-services.json`. Rien ne part en mode essai.
+
+Identifiants : `com.8tickets.ios` sur iPhone (iOS 15 au moins), `com.huittickets.android` sur Android. Ils doivent rester ceux de Firebase.
+
 Fiche (`lib/fiche.dart`) : l'affiche sur scène (`lib/scene.dart`), la salle en relief, puis les prix, qui allument leur catégorie. Le menu et la barre d'achat flottent.
 
 Billets perdus (`lib/retrouver.dart`) : l'acheteur donne son e-mail ou son numéro, un code part à l'e-mail de l'achat, et le code ramène ses billets sur ce téléphone. En essai, aucun e-mail ne part et tout code de six chiffres est bon.

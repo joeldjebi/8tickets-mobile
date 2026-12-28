@@ -94,11 +94,62 @@ class Favoris extends ChangeNotifier {
   );
 }
 
-/// Les notifications du téléphone. Aucun serveur : tout est programmé sur place.
+/// Les notifications du téléphone. Les rappels sont programmés sur place, sans serveur ;
+/// les messages du site passent par [Push].
 class Cloche {
   final _module = FlutterLocalNotificationsPlugin();
   final touche = ValueNotifier<String?>(null);
+
+  /// Repère du billet à ouvrir, quand un message du site vient d'être touché.
+  final billet = ValueNotifier<String?>(null);
   Future<bool>? _pret;
+
+  void _aller(String? cible) {
+    if (cible != null && cible.startsWith(_billet)) {
+      billet.value = cible.substring(_billet.length);
+    } else {
+      touche.value = cible;
+    }
+  }
+
+  static const _billet = 'billet:';
+  static const _canalBillets = AndroidNotificationChannel(
+    'billets',
+    'Vos billets',
+    description: 'Billets prêts, QR code arrivé, date ou lieu changés.',
+    importance: Importance.high,
+  );
+
+  /// Android range chaque message dans une catégorie, à créer d'avance.
+  Future<void> preparer() async {
+    if (!await _ouvrir()) return;
+    await _module
+        .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin
+        >()
+        ?.createNotificationChannel(_canalBillets);
+  }
+
+  /// Montre tout de suite un message du site.
+  Future<void> montrer(String titre, String texte, String repere) async {
+    if (!await _ouvrir()) return;
+    await _module.show(
+      // Hors des numéros des rappels.
+      id: 1000 + (repere + titre).hashCode % 100000,
+      title: titre,
+      body: texte,
+      payload: '$_billet$repere',
+      notificationDetails: NotificationDetails(
+        android: AndroidNotificationDetails(
+          _canalBillets.id,
+          _canalBillets.name,
+          importance: Importance.high,
+          priority: Priority.high,
+          color: const Color(0xFFE31837),
+        ),
+      ),
+    );
+  }
 
   Future<bool> _ouvrir() => _pret ??= () async {
     try {
@@ -112,11 +163,11 @@ class Cloche {
             requestSoundPermission: false,
           ),
         ),
-        onDidReceiveNotificationResponse: (r) => touche.value = r.payload,
+        onDidReceiveNotificationResponse: (r) => _aller(r.payload),
       );
       final d = await _module.getNotificationAppLaunchDetails();
       if (d?.didNotificationLaunchApp ?? false) {
-        touche.value = d!.notificationResponse?.payload;
+        _aller(d!.notificationResponse?.payload);
       }
       return true;
     } catch (_) {

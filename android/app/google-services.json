@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1076814755357",
+    "project_id": "tickets-709a2",
+    "storage_bucket": "tickets-709a2.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1076814755357:android:47d1ecb014edac81b4f8f4",
+        "android_client_info": {
+          "package_name": "com.huittickets.android"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC5LJyowRklkW64w1Wk2Z8DnlsAMfZ9yLo"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
