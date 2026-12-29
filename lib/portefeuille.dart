@@ -49,7 +49,11 @@ class Portefeuille extends ChangeNotifier {
     return _achats.values
         .where(
           (a) =>
-              a.commande.payee || a.commande.aRembourser || a.commande.annulee,
+              a.commande.payee ||
+              a.commande.enPlan ||
+              a.commande.arretee ||
+              a.commande.aRembourser ||
+              a.commande.annulee,
         )
         .toList()
       ..sort((a, b) {
@@ -223,7 +227,7 @@ class Portefeuille extends ChangeNotifier {
     final suivis = [
       for (final a in _achats.values)
         if (a.evenement.debut.isAfter(DateTime.now()) &&
-            const {'paid', 'pending'}.contains(a.commande.statut))
+            const {'paid', 'pending', 'plan'}.contains(a.commande.statut))
           a,
     ];
     if (suivis.isEmpty) return;
@@ -264,6 +268,8 @@ class Portefeuille extends ChangeNotifier {
   /// Un billet dont l'événement a disparu de l'agenda, ou un remboursement en route.
   bool _attendu(Achat a) {
     if (a.commande.aRembourser) return !a.commande.rendu;
+    // Un versement, le stock ou la date limite ont pu bouger.
+    if (a.commande.enPlan) return true;
     return a.commande.payee &&
         a.evenement.debut.isAfter(DateTime.now()) &&
         !(_enLigne?.contains(a.evenement.slug) ?? true);
@@ -274,7 +280,9 @@ class Portefeuille extends ChangeNotifier {
     try {
       final c = await _service.commande(a.commande.jeton);
       return c.annulation == a.commande.annulation &&
-              c.rendu == a.commande.rendu
+              c.rendu == a.commande.rendu &&
+              c.statut == a.commande.statut &&
+              jsonEncode(c.json['plan']) == jsonEncode(a.commande.json['plan'])
           ? null
           : c;
     } catch (_) {
@@ -299,7 +307,10 @@ class Portefeuille extends ChangeNotifier {
           }
           continue;
         }
-        if (a.commande.payee || a.commande.aRembourser || a.commande.annulee) {
+        if (a.commande.payee ||
+            a.commande.arretee ||
+            a.commande.aRembourser ||
+            a.commande.annulee) {
           continue;
         }
         try {
@@ -307,7 +318,7 @@ class Portefeuille extends ChangeNotifier {
           // Une confirmation peut arriver bien après la fin de la réservation.
           final vieux = DateTime.now().difference(a.date).inDays >= 3;
           if (_achats[jeton]?.commande.payee ?? true) continue;
-          if (c.payee || c.aRembourser || c.annulee) {
+          if (c.payee || c.enPlan || c.aRembourser || c.annulee) {
             _achats[jeton] = Achat(a.evenement, c, a.date);
             change = true;
           } else if (vieux) {

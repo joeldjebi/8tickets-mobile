@@ -316,6 +316,35 @@ class Service {
     return url == null ? null : Uri.parse(url);
   }
 
+  /// Un versement. Comme [payer], rend l'adresse de la page du prestataire.
+  Future<Uri?> verser(
+    String jeton,
+    int somme,
+    String moyen,
+    String? telephone, {
+    String? email,
+  }) async {
+    final j =
+        await _post('orders/$jeton/instalments', {
+              'amountXof': somme,
+              'method': moyen,
+              'phone': ?telephone,
+              'email': ?email,
+              'app': true,
+            })
+            as Map;
+    final url = j['url'] as String?;
+    return url == null ? null : Uri.parse(url);
+  }
+
+  /// Arrête le paiement en plusieurs fois : la commande est annulée.
+  Future<Commande> arreter(String jeton) async =>
+      _commande(await _post('orders/$jeton/instalments/quit', {}));
+
+  /// Événement reporté : le client garde ses versements.
+  Future<Commande> garderPlan(String jeton) async =>
+      _commande(await _post('orders/$jeton/instalments/keep', {}));
+
   /// Fait vérifier le paiement par le site, qui interroge le prestataire.
   Future<Commande> confirmer(String jeton, String? reference) async =>
       _commande(

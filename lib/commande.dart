@@ -117,6 +117,99 @@ class Lot {
   }
 }
 
+/// Ce qui est rendu au client, selon la raison.
+class Rendu {
+  const Rendu(this.part, this.moinsFrais);
+
+  /// De 0 à 100.
+  final num part;
+  final bool moinsFrais;
+}
+
+/// Les règles d'un paiement en plusieurs fois, choisies par 8Tickets.
+class Conditions {
+  Conditions.lire(Map<String, dynamic> j)
+    : gardee = j['mode'] == 'reserved',
+      premier = (j['firstXof'] as num?)?.toInt() ?? 0,
+      minimum = (j['minPaymentXof'] as num).toInt(),
+      fois = (j['maxPayments'] as num).toInt(),
+      frais = j['feePercent'] as num? ?? 0,
+      fin = DateTime.parse(j['deadline'] as String).toUtc(),
+      _rendus = j['refunds'] as Map? ?? const {};
+
+  /// La place est gardée jusqu'à la date limite.
+  final bool gardee;
+  final int premier, minimum, fois;
+  final num frais;
+  final DateTime fin;
+  final Map _rendus;
+
+  Rendu rendu(String cause) {
+    final r = _rendus[cause] as Map?;
+    return Rendu(r?['percent'] as num? ?? 100, r?['minusFees'] == true);
+  }
+}
+
+class Versement {
+  Versement.lire(Map<String, dynamic> j)
+    : date = DateTime.parse(j['at'] as String).toUtc(),
+      somme = (j['amountXof'] as num).toInt(),
+      moyen =
+          _moyens[j['method']] ??
+          (j['method'] == 'card' ? trSite('Carte bancaire') : '${j['method']}');
+  static const _moyens = {
+    'orange': 'Orange Money',
+    'mtn': 'MTN MoMo',
+    'moov': 'Moov Money',
+    'wave': 'Wave',
+  };
+  final DateTime date;
+  final int somme;
+  final String moyen;
+}
+
+/// Un paiement en plusieurs fois commencé.
+class Plan {
+  Plan.lire(Map<String, dynamic> j)
+    : conditions = Conditions.lire(j),
+      verse = (j['paidXof'] as num).toInt(),
+      reste = (j['leftXof'] as num).toInt(),
+      encore = (j['paymentsLeft'] as num).toInt(),
+      auMoins = (j['leastXof'] as num).toInt(),
+      rendrait = (j['quitXof'] as num?)?.toInt() ?? 0,
+      reporte = j['postponed'] == true,
+      arret = j['closedAs'] as String?,
+      tenueJusqua = DateTime.tryParse(j['holdUntil'] as String? ?? ''),
+      versements = [
+        for (final v in j['payments'] as List? ?? const [])
+          Versement.lire(v as Map<String, dynamic>),
+      ],
+      stock = [
+        for (final s in j['stock'] as List? ?? const [])
+          ((s as Map)['category'] as String, (s['left'] as num).toInt()),
+      ];
+  final Conditions conditions;
+
+  /// `encore` : versements encore possibles. `auMoins` : le plus petit accepté maintenant.
+  final int verse, reste, encore, auMoins;
+
+  /// Ce qui serait rendu en arrêtant maintenant.
+  final int rendrait;
+
+  /// Le client doit dire s'il garde ses versements pour la nouvelle date.
+  final bool reporte;
+
+  /// soldout, late, quit, cancelled ou postponed ; vide, il continue.
+  final String? arret;
+
+  /// Places retenues le temps du dernier versement.
+  final DateTime? tenueJusqua;
+  final List<Versement> versements;
+
+  /// Catégories choisies, et ce qu'il en reste à vendre.
+  final List<(String, int)> stock;
+}
+
 /// La commande telle que le site la voit.
 class Commande {
   Commande.lire(this.json)
@@ -134,6 +227,12 @@ class Commande {
       remise = (json['discountXof'] as num?)?.toInt() ?? 0,
       aDesCodes = json['promos'] == true,
       emailExige = json['emailRequired'] == true,
+      offre = json['offer'] == null
+          ? null
+          : Conditions.lire(json['offer'] as Map<String, dynamic>),
+      plan = json['plan'] == null
+          ? null
+          : Plan.lire(json['plan'] as Map<String, dynamic>),
       renforce = json['secured'] == true,
       apparition = DateTime.tryParse(
         json['revealAt'] as String? ?? '',
@@ -152,7 +251,7 @@ class Commande {
   /// Secret : il suffit pour voir les billets.
   final String jeton;
 
-  /// pending, paid, expired, cancelled ou refund (payée trop tard, à rembourser).
+  /// pending, plan (payée en partie), paid, expired, cancelled ou refund (payée trop tard, à rembourser).
   final String statut;
   final int frais, total;
 
@@ -173,6 +272,12 @@ class Commande {
 
   /// Le super admin demande l'e-mail pour cet achat.
   final bool emailExige;
+
+  /// Le paiement en plusieurs fois est proposé, à ces conditions.
+  final Conditions? offre;
+
+  /// Il est commencé.
+  final Plan? plan;
   final DateTime fin;
   final List<Siege> sieges;
 
@@ -196,6 +301,10 @@ class Commande {
   }
 
   bool get payee => statut == 'paid';
+  bool get enPlan => statut == 'plan' && plan != null;
+
+  /// Paiement en plusieurs fois arrêté avant la fin.
+  bool get arretee => plan?.arret != null && !payee;
 
   /// Plus rien à montrer à l'entrée.
   bool get toutEntre =>

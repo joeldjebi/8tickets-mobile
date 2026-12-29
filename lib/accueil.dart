@@ -11,12 +11,14 @@ import 'briques.dart';
 import 'evenement.dart';
 import 'invitation.dart';
 import 'nouveautes.dart';
+import 'paiement.dart';
 import 'portefeuille.dart';
 import 'push.dart';
 import 'retrouver.dart';
 import 'service.dart';
 import 'talon.dart';
 import 'theme.dart';
+import 'tranches.dart';
 import 'langue.dart';
 
 /// Les deux onglets de l'app.
@@ -66,7 +68,7 @@ class _AccueilState extends State<Accueil> {
     final a = _p.billets
         .where(
           (a) =>
-              (a.commande.payee || a.commande.annulee) &&
+              (a.commande.payee || a.commande.enPlan || a.commande.annulee) &&
               repere(a.commande.jeton) == r,
         )
         .firstOrNull;
@@ -80,11 +82,7 @@ class _AccueilState extends State<Accueil> {
         ..push(
           MaterialPageRoute<void>(
             fullscreenDialog: true,
-            builder: (_) => PageBillet(
-              evenement: a.evenement,
-              commande: a.commande,
-              portefeuille: _p,
-            ),
+            builder: (_) => pageAchat(a, widget.service),
           ),
         );
     });
@@ -134,6 +132,22 @@ class _AccueilState extends State<Accueil> {
     ),
   );
 }
+
+/// Ce qu'ouvre un achat : ses billets, ou ses versements tant que tout n'est pas payé.
+Widget pageAchat(Achat a, Service service) => a.commande.enPlan
+    ? PagePaiement(
+        a.evenement,
+        commande: a.commande,
+        places: [
+          for (final l in a.commande.lots) '${l.nombre} × ${l.categorie}',
+        ],
+        service: service,
+      )
+    : PageBillet(
+        evenement: a.evenement,
+        commande: a.commande,
+        portefeuille: service.portefeuille,
+      );
 
 bool _encore(Achat a) => a.commande.payee && !_passe(a);
 
@@ -384,15 +398,11 @@ class PageBillets extends StatelessWidget {
   Widget _souche(BuildContext context, Achat a) {
     final e = a.evenement, n = a.commande.restantes;
     return Appui(
-      onTap: a.commande.payee || a.commande.annulee
+      onTap: a.commande.payee || a.commande.enPlan || a.commande.annulee
           ? () => Navigator.of(context).push(
               MaterialPageRoute<void>(
                 fullscreenDialog: true,
-                builder: (_) => PageBillet(
-                  evenement: e,
-                  commande: a.commande,
-                  portefeuille: portefeuille,
-                ),
+                builder: (_) => pageAchat(a, service),
               ),
             )
           : null,
@@ -418,6 +428,12 @@ class PageBillets extends StatelessWidget {
                     Text(
                       a.commande.annulee
                           ? '${tr('Événement annulé.')} ${a.commande.annulation}'
+                          : a.commande.arretee
+                          ? motifArret(a.commande)
+                          : a.commande.enPlan
+                          ? tr('Payez le reste avant le {0}', [
+                              limite(a.commande.plan!.conditions.fin),
+                            ])
                           : a.commande.aRembourser
                           ? tr(
                               'Paiement arrivé trop tard : nous allons vous rembourser.',
@@ -445,6 +461,23 @@ class PageBillets extends StatelessWidget {
                     Text(
                       a.commande.rendu ? tr('remboursé') : tr('à rembourser'),
                       style: texte(11, gras: true),
+                    ),
+                  ]
+                : a.commande.arretee
+                ? [Text(tr('Arrêté'), style: texte(12.5, gras: true))]
+                : a.commande.enPlan
+                ? [
+                    FittedBox(
+                      child: Text(
+                        francs(a.commande.plan!.reste),
+                        style: titre(19, couleur: C.accent),
+                      ),
+                    ),
+                    Text(tr('à payer'), style: texte(11, gras: true)),
+                    const SizedBox(height: 6),
+                    Jauge(
+                      a.commande.plan!.verse / a.commande.total,
+                      hauteur: 6,
                     ),
                   ]
                 : a.commande.annulee

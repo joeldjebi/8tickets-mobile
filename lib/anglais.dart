@@ -513,4 +513,80 @@ const anglais = <String, String>{
       'Seats are available right now: you can choose them.',
   'Le prix vient de changer. Vérifiez-le, puis réessayez.':
       'The price has just changed. Check it, then try again.',
+
+  // Paiement en plusieurs fois
+  'Rien n’est rendu.': 'Nothing is refunded.',
+  'Tout est rendu, moins {0} de frais de paiement.':
+      'Everything is refunded, minus {0} in payment fees.',
+  'Tout est rendu.': 'Everything is refunded.',
+  '{0} rendus, moins {1} de frais de paiement.':
+      '{0} is refunded, minus {1} in payment fees.',
+  '{0} rendus.': '{0} is refunded.',
+  'En une fois': 'Pay in full',
+  'En plusieurs fois': 'Pay in instalments',
+  '{0} maintenant': '{0} now',
+  'Date limite': 'Deadline',
+  'Payez tout avant le {0}.': 'Pay everything before {0}.',
+  'Versements': 'Instalments',
+  '{0} au plus, quand vous voulez, au moins {1} chacun.':
+      '{0} at most, whenever you like, at least {1} each.',
+  'Votre place': 'Your seat',
+  'Elle est gardée pour vous jusqu’à la date limite.':
+      'It is held for you until the deadline.',
+  'Elle n’est pas réservée. Les autres peuvent acheter pendant que vous payez. Nous vous prévenons quand les billets s’épuisent.':
+      'It is not held. Others can buy while you are paying. We will let you know when tickets run low.',
+  'Si vous arrêtez': 'If you stop',
+  'Date dépassée': 'Deadline missed',
+  'Plus de billets': 'Sold out',
+  'Événement reporté': 'Event postponed',
+  'Vous gardez vos versements, ou vous êtes remboursé.':
+      'You keep what you have paid, or you are refunded.',
+  'J’ai lu ces conditions et je les accepte.':
+      'I have read and accept these terms.',
+  'Vos places sont gardées quelques minutes.':
+      'Your seats are held for a few minutes.',
+  'Payez le reste maintenant.': 'Pay the rest now.',
+  'Votre place est gardée jusqu’à la date limite.':
+      'Your seat is held until the deadline.',
+  'Votre place n’est pas réservée.': 'Your seat is not held.',
+  'Il reste {0} billets « {1} ».': '{0} “{1}” tickets left.',
+  'Il reste {0} billet « {1} ».': '{0} “{1}” ticket left.',
+  'Reste à payer': 'Left to pay',
+  'avant le {0}': 'before {0}',
+  'Payé {0} sur {1}': 'Paid {0} of {1}',
+  '{0} versements possibles': '{0} payments left',
+  '{0} versement possible': '{0} payment left',
+  'Appuyez encore pour confirmer': 'Tap again to confirm',
+  'Me rembourser': 'Refund me',
+  'Arrêter mon paiement': 'Stop paying',
+  'L’événement est reporté.': 'The event is postponed.',
+  'Gardez vos versements pour la nouvelle date, ou soyez remboursé de {0}.':
+      'Keep what you have paid for the new date, or get {0} back.',
+  'Je garde': 'Keep it',
+  'Mes versements': 'My payments',
+  'Les conditions': 'The terms',
+  'Si vous arrêtez, vous récupérez {0} sur les {1} versés, et votre commande est annulée.':
+      'If you stop, you get back {0} of the {1} paid, and your order is cancelled.',
+  'Il n’y a plus assez de billets.': 'There are not enough tickets left.',
+  'La date limite est passée.': 'The deadline has passed.',
+  'L’événement a été reporté.': 'The event was postponed.',
+  'Votre paiement est arrêté.': 'Your payment has been stopped.',
+  'Entrez une somme de {0} à {1}.': 'Enter an amount from {0} to {1}.',
+  'Si vous venez de valider, patientez : votre versement s’affichera tout seul.':
+      'If you have just approved it, hold on: your payment will show up by itself.',
+  'C’est plus long que prévu. Vous pouvez quitter cette page : votre versement s’affichera dans « Mes billets ».':
+      'This is taking longer than expected. You can leave this page: your payment will show in “My tickets”.',
+  'Vous y recevrez aussi le suivi de vos versements.':
+      'We will also send updates on your payments there.',
+  'Combien versez-vous maintenant ?': 'How much will you pay now?',
+  'C’est votre dernier versement : il solde tout.':
+      'This is your last payment: it settles everything.',
+  'De {0} à {1}.': 'From {0} to {1}.',
+  'Versement reçu. Merci !': 'Payment received. Thank you!',
+  'Selon les conditions acceptées, il n’y a rien à vous rendre.':
+      'Under the terms you accepted, there is nothing to refund.',
+  'Verser {0}': 'Pay {0}',
+  'Payez le reste avant le {0}': 'Pay the rest before {0}',
+  'Arrêté': 'Stopped',
+  'à payer': 'to pay',
 };

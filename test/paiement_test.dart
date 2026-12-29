@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
@@ -434,6 +435,137 @@ void main() {
     expect(find.text('BILLET 1/2'), findsOneWidget);
     expect(find.text('PAYÉ'), findsNothing);
   });
+
+  /// Un achat à 30 000 F où le paiement en plusieurs fois est proposé.
+  Future<Service> enPlusieursFois(
+    WidgetTester t, {
+    Size taille = const Size(390, 844),
+    double lettres = 1,
+  }) async {
+    ecran(t, taille: taille, lettres: lettres);
+    final site = Site();
+    final s = Service(ClientEssai(MockClient(site.repond), false, true));
+    final c = await s.reserver('lagune-jazz', ['Libre A/1', 'Libre A/2']);
+    await t.pumpWidget(App(service: s));
+    await passe(t);
+    unawaited(
+      t
+          .state<NavigatorState>(find.byType(Navigator))
+          .push(
+            MaterialPageRoute<void>(
+              builder: (_) => PagePaiement(
+                Evenement.lire(jsonDecode(jsonEncode(site.evenement))),
+                commande: c,
+                places: const ['2 × Catégorie 0'],
+                service: s,
+                ouvrir: (_) async => 'ESSAI-OUI',
+              ),
+            ),
+          ),
+    );
+    await passe(t);
+    return s;
+  }
+
+  Future<void> toucher(WidgetTester t, Finder f) async {
+    // Un champ rempli fait défiler la page : on attend qu'elle s'arrête.
+    await passe(t);
+    await t.ensureVisible(f);
+    await passe(t);
+    await t.tap(f);
+    await passe(t);
+  }
+
+  Future<void> verser(WidgetTester t, String somme) async {
+    await toucher(t, find.text('Orange Money'));
+    if (find.text('0700000000').evaluate().isEmpty) {
+      await composer(t, '0707070707');
+    }
+    await t.tap(find.text('Verser $somme'));
+    await passe(t, 6);
+  }
+
+  testWidgets('plusieurs fois : premier versement, suivi, puis le billet', (
+    t,
+  ) async {
+    final s = await enPlusieursFois(t);
+    await toucher(t, find.text('En plusieurs fois'));
+    await t.enterText(find.byType(TextField).last, 'awa@exemple.com');
+    // Sans accepter les conditions, rien ne s'ouvre.
+    await toucher(t, find.text('Orange Money'));
+    expect(find.textContaining('Verser'), findsNothing);
+    await toucher(t, find.textContaining('J’ai lu ces conditions'));
+    await t.enterText(find.byType(TextField).first, '500');
+    await toucher(t, find.text('Orange Money'));
+    expect(find.textContaining('Entrez une somme de'), findsOneWidget);
+    await t.enterText(find.byType(TextField).first, '10000');
+    await verser(t, francs(10000));
+
+    expect(find.text('Versement reçu. Merci !'), findsOneWidget);
+    expect(find.text(francs(20000)), findsOneWidget);
+    expect(find.textContaining('n’est pas réservée'), findsOneWidget);
+    expect(s.portefeuille.billets.single.commande.enPlan, isTrue);
+
+    // Retrouvé dans « Mes billets », avec ce qui reste.
+    t.state<NavigatorState>(find.byType(Navigator)).pop();
+    s.portefeuille.onglet.value = 1;
+    await passe(t);
+    expect(find.text('à payer'), findsOneWidget);
+    await t.tap(find.text('à payer'));
+    await passe(t);
+    await t.enterText(find.byType(TextField).first, '20000');
+    s.portefeuille.telephone = '';
+    await toucher(t, find.text('Orange Money'));
+    expect(find.text('Verser ${francs(20000)}'), findsOneWidget);
+    await t.tap(find.bySemanticsLabel('Fermer').last);
+    await passe(t);
+
+    // Réglé ailleurs : la page le voit et sort le billet.
+    final jeton = s.portefeuille.billets.single.commande.jeton;
+    await s.verser(jeton, 20000, 'orange', '0707070707');
+    await s.confirmer(jeton, 'ESSAI-OUI');
+    await t.pump(const Duration(seconds: 31));
+    await passe(t, 8);
+    expect(find.byType(PageBillet), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('plusieurs fois : arrêter demande deux appuis', (t) async {
+    final s = await enPlusieursFois(t);
+    await toucher(t, find.text('En plusieurs fois'));
+    await t.enterText(find.byType(TextField).last, 'awa@exemple.com');
+    await toucher(t, find.textContaining('J’ai lu ces conditions'));
+    await verser(t, francs(9000));
+    await toucher(t, find.text('Arrêter mon paiement'));
+    expect(s.portefeuille.billets.single.commande.enPlan, isTrue);
+    await toucher(t, find.text('Appuyez encore pour confirmer'));
+    expect(find.text('Votre paiement est arrêté.'), findsWidgets);
+    expect(find.textContaining(francs(8775)), findsWidgets);
+    expect(s.portefeuille.billets.single.commande.arretee, isTrue);
+    await toucher(t, find.text('Aller à Mes billets'));
+    expect(find.text('à rembourser'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  for (final (nom, taille, lettres) in [
+    ('petit téléphone', const Size(320, 568), 1.0),
+    ('grands caractères', const Size(360, 640), 1.3),
+  ]) {
+    testWidgets('plusieurs fois, $nom : rien ne déborde', (t) async {
+      final s = await enPlusieursFois(t, taille: taille, lettres: lettres);
+      await toucher(t, find.text('En plusieurs fois'));
+      await t.enterText(find.byType(TextField).last, 'awa@exemple.com');
+      await toucher(t, find.textContaining('J’ai lu ces conditions'));
+      await verser(t, francs(9000));
+      expect(find.text('Versement reçu. Merci !'), findsOneWidget);
+      await toucher(t, find.text('Les conditions'));
+      t.state<NavigatorState>(find.byType(Navigator)).pop();
+      s.portefeuille.onglet.value = 1;
+      await passe(t);
+      expect(find.text('à payer'), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+    });
+  }
 
   testWidgets('paiement refusé : on peut réessayer', (t) async {
     final site = Site();

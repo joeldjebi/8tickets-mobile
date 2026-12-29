@@ -11,6 +11,7 @@ import 'prestataire.dart';
 import 'service.dart';
 import 'talon.dart';
 import 'theme.dart';
+import 'tranches.dart';
 import 'langue.dart';
 import 'vendre.dart';
 
@@ -35,11 +36,15 @@ class PagePaiement extends StatefulWidget {
     required this.places,
     required this.service,
     this.ouvrir,
+    this.recu = false,
   });
   final Evenement evenement;
   final Commande commande;
   final List<String> places;
   final Service service;
+
+  /// On arrive ici juste après un versement réussi.
+  final bool recu;
 
   /// Remplace la page du prestataire dans les vérifications automatiques.
   final Future<String?> Function(Uri)? ouvrir;
@@ -76,11 +81,122 @@ class _PagePaiementState extends State<PagePaiement>
 
   bool get _gratuit => _c.total == 0;
 
+  // ---------- En plusieurs fois ----------
+  bool _plusieurs = false, _accord = false, _accordManque = false;
+  final _somme = TextEditingController();
+  final _focusSomme = FocusNode();
+  final _cleSomme = GlobalKey();
+  String _erreurSomme = '';
+
+  /// Ce qui était versé avant ce paiement : plus, c'est qu'il est arrivé.
+  int _avant = 0;
+
+  /// Le prochain paiement est un versement, le premier ou un suivant.
+  bool get _enTranches => _c.enPlan || (_plusieurs && _c.offre != null);
+  int get _auMoins => _c.plan?.auMoins ?? _c.offre?.premier ?? 0;
+  int get _auPlus => _c.plan?.reste ?? _c.total;
+  int get _aPayer => _enTranches
+      ? int.tryParse(_somme.text.replaceAll(RegExp(r'\D'), '')) ?? 0
+      : _c.total;
+  bool _verse(Commande c) => c.enPlan && c.plan!.verse > _avant;
+
+  void _proposerSomme() {
+    final p = _c.plan;
+    _somme.text = '${p?.tenueJusqua != null ? p!.reste : _auMoins}';
+  }
+
+  /// Relit la commande : stock, date, places retenues.
+  Future<void> _relire() async {
+    final tour = _tour;
+    try {
+      final c = await widget.service.commande(_c.jeton);
+      if (mounted && tour == _tour && _panneau == _Panneau.ferme && !_paye) {
+        await _changer(c);
+      }
+    } catch (_) {
+      // Sans réseau : ce qu'on voit déjà reste vrai pour ce qui est payé.
+    }
+  }
+
+  /// La commande a changé pendant le suivi, ou par un geste du client.
+  Future<void> _changer(Commande c) async {
+    if (c.payee) {
+      _c = c;
+      return _imprimer(c);
+    }
+    final avant = _auMoins;
+    setState(() => _c = c);
+    if (c.enPlan && (_auMoins != avant || _aPayer > _auPlus)) _proposerSomme();
+    await widget.service.portefeuille.garder(widget.evenement, c);
+  }
+
+  /// Somme et conditions, à vérifier avant de choisir un moyen de paiement.
+  bool _trancheReglee() {
+    if (!_enTranches) return true;
+    final n = _aPayer;
+    setState(() {
+      _erreurSomme = n < _auMoins || n > _auPlus
+          ? tr('Entrez une somme de {0} à {1}.', [
+              francs(_auMoins),
+              francs(_auPlus),
+            ])
+          : '';
+      _accordManque = !_c.enPlan && !_accord;
+    });
+    if (_erreurSomme.isEmpty && !_accordManque) {
+      _focusSomme.unfocus();
+      return true;
+    }
+    HapticFeedback.heavyImpact();
+    unawaited(
+      Scrollable.ensureVisible(
+        _cleSomme.currentContext!,
+        alignment: _erreurSomme.isEmpty ? .9 : .2,
+        alignmentPolicy: ScrollPositionAlignmentPolicy.explicit,
+        duration: Duration(milliseconds: calme(context) ? 0 : 400),
+        curve: douceur,
+      ),
+    );
+    return false;
+  }
+
+  /// Versement arrivé : on repart sur une page neuve, avec ce qui reste.
+  Future<void> _versementRecu(Commande c) async {
+    if (_paye) return;
+    _paye = true;
+    final p = widget.service.portefeuille;
+    p.enCours.remove(widget.evenement.slug);
+    HapticFeedback.heavyImpact();
+    await p.garder(widget.evenement, c);
+    if (!mounted) return;
+    unawaited(p.demanderMessages());
+    unawaited(
+      Navigator.of(context).pushAndRemoveUntil(
+        PageRouteBuilder<void>(
+          transitionDuration: Duration(milliseconds: calme(context) ? 0 : 350),
+          pageBuilder: (_, _, _) => PagePaiement(
+            widget.evenement,
+            commande: c,
+            places: widget.places,
+            service: widget.service,
+            ouvrir: widget.ouvrir,
+            recu: true,
+          ),
+          transitionsBuilder: (_, a, _, page) =>
+              FadeTransition(opacity: a, child: page),
+        ),
+        (r) => r.isFirst,
+      ),
+    );
+  }
+
   @override
   void initState() {
     super.initState();
     _numero = widget.service.portefeuille.telephone;
     if (!_gratuit) unawaited(_lireMoyens());
+    _proposerSomme();
+    if (_c.enPlan) unawaited(_relire());
     _seconde = Timer.periodic(const Duration(seconds: 1), (_) => _tic());
   }
 
@@ -91,6 +207,8 @@ class _PagePaiementState extends State<PagePaiement>
     _dechire.dispose();
     _email.dispose();
     _focusEmail.dispose();
+    _somme.dispose();
+    _focusSomme.dispose();
     super.dispose();
   }
 
@@ -99,6 +217,11 @@ class _PagePaiementState extends State<PagePaiement>
     if (!libre || _paye || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
     // Un paiement déjà lancé peut être validé tard, dans une autre app.
     if (_adresse != null && _seconde.tick % 5 == 0) unawaited(_guetter());
+    // Un paiement en plusieurs fois n'a pas de compte à rebours, mais le stock bouge.
+    if (_c.enPlan || _c.arretee) {
+      if (_c.enPlan && _seconde.tick % 30 == 0) unawaited(_relire());
+      return;
+    }
     if (_c.reste > Duration.zero) return setState(() {});
     widget.service.portefeuille.enCours.remove(widget.evenement.slug);
     _seconde.cancel();
@@ -109,7 +232,7 @@ class _PagePaiementState extends State<PagePaiement>
     final tour = _tour;
     try {
       final c = await widget.service.commande(_c.jeton);
-      if (tour == _tour && mounted && (c.payee || c.aRembourser)) {
+      if (tour == _tour && mounted && (c.payee || c.aRembourser || _verse(c))) {
         _suite(tour, c);
       }
     } catch (_) {
@@ -138,7 +261,7 @@ class _PagePaiementState extends State<PagePaiement>
   }
 
   void _choisir(Moyen m) {
-    if (!_emailPret()) return;
+    if (!_trancheReglee() || !_emailPret()) return;
     setState(() {
       _moyen = m;
       _avis = null;
@@ -151,7 +274,9 @@ class _PagePaiementState extends State<PagePaiement>
   bool _emailPret() {
     final e = _email.text.trim();
     final erreur = e.isEmpty
-        ? (_c.emailExige ? tr('Entrez votre adresse e-mail.') : '')
+        ? (!_c.enPlan && (_c.emailExige || _plusieurs)
+              ? tr('Entrez votre adresse e-mail.')
+              : '')
         : emailValide(e)
         ? ''
         : tr('Cette adresse n’est pas complète.');
@@ -196,6 +321,8 @@ class _PagePaiementState extends State<PagePaiement>
 
   Future<void> _payer() async {
     final tour = ++_tour, m = _moyen, s = widget.service;
+    final somme = _aPayer, tranche = _enTranches;
+    _avant = _c.plan?.verse ?? 0;
     HapticFeedback.heavyImpact();
     _attendre(
       _gratuit ? tr('Un instant') : tr('Ouverture du paiement'),
@@ -206,12 +333,14 @@ class _PagePaiementState extends State<PagePaiement>
     try {
       // Avant tout paiement : si l'app se ferme en route, le billet se retrouve.
       await s.portefeuille.garder(widget.evenement, _c);
-      final url = await s.payer(
-        _c.jeton,
-        m?.code ?? 'orange',
-        _gratuit || m!.carte ? null : _numero,
-        email: _email.text.trim().isEmpty ? null : _email.text.trim(),
-      );
+      final moyen = m?.code ?? 'orange',
+          numero = _gratuit || m!.carte ? null : _numero,
+          email = _email.text.trim().isEmpty || _c.enPlan
+              ? null
+              : _email.text.trim();
+      final url = await (tranche
+          ? s.verser(_c.jeton, somme, moyen, numero, email: email)
+          : s.payer(_c.jeton, moyen, numero, email: email));
       if (tour != _tour) return;
       if (url == null) {
         final c = await s.commande(_c.jeton);
@@ -221,6 +350,11 @@ class _PagePaiementState extends State<PagePaiement>
       _adresse = url;
     } on Refus catch (r) {
       if (tour != _tour) return;
+      // Pendant le suivi, la page montre où en est vraiment la commande.
+      if (_c.enPlan) {
+        _echouer(r.message);
+        return _relire();
+      }
       // Le temps vient de s'écouler, ou un premier paiement est arrivé entre-temps.
       if (r.code == 409) {
         final c = await s
@@ -265,8 +399,10 @@ class _PagePaiementState extends State<PagePaiement>
                 _adresse!,
                 jeton: jeton,
                 nom: m.nom,
-                dejaPaye: () async =>
-                    (await widget.service.commande(jeton)).payee,
+                dejaPaye: () async {
+                  final c = await widget.service.commande(jeton);
+                  return c.payee || _verse(c);
+                },
               ),
             ),
           );
@@ -297,17 +433,25 @@ class _PagePaiementState extends State<PagePaiement>
         setState(() {
           _panneau = _Panneau.sansReponse;
           _titre = tr('Pas encore de paiement reçu');
-          _phrase = tr(
-            'Si vous venez de valider, patientez : votre billet s’affichera tout seul.',
-          );
+          _phrase = _enTranches
+              ? tr(
+                  'Si vous venez de valider, patientez : votre versement s’affichera tout seul.',
+                )
+              : tr(
+                  'Si vous venez de valider, patientez : votre billet s’affichera tout seul.',
+                );
         });
       }
       if (i == 8 && ref != null) {
         setState(() {
           _long = true;
-          _phrase = tr(
-            'C’est plus long que prévu. Vous pouvez quitter cette page : votre billet arrivera dans « Mes billets ».',
-          );
+          _phrase = _enTranches
+              ? tr(
+                  'C’est plus long que prévu. Vous pouvez quitter cette page : votre versement s’affichera dans « Mes billets ».',
+                )
+              : tr(
+                  'C’est plus long que prévu. Vous pouvez quitter cette page : votre billet arrivera dans « Mes billets ».',
+                );
         });
       }
       await Future<void>.delayed(Duration(milliseconds: i < 8 ? 2500 : 8000));
@@ -319,6 +463,17 @@ class _PagePaiementState extends State<PagePaiement>
     _c = c;
     if (c.payee) {
       unawaited(_imprimer(c));
+      return true;
+    }
+    if (_verse(c)) {
+      _tour++;
+      unawaited(_versementRecu(c));
+      return true;
+    }
+    if (c.arretee) {
+      _tour++;
+      setState(() => _panneau = _Panneau.ferme);
+      unawaited(widget.service.portefeuille.garder(widget.evenement, c));
       return true;
     }
     if (c.aRembourser) {
@@ -334,7 +489,7 @@ class _PagePaiementState extends State<PagePaiement>
     }
     if (c.echec) {
       _tour++;
-      if (c.tenue) {
+      if (c.tenue || c.enPlan) {
         _echouer(tr('Le paiement n’a pas abouti. Vous pouvez réessayer.'));
       } else {
         _expirer(tr('Vos places ont été remises en vente.'));
@@ -403,7 +558,9 @@ class _PagePaiementState extends State<PagePaiement>
 
   void _autreMoyen() {
     _tour++;
-    if (!_c.tenue) return _expirer(tr('Vos places ont été remises en vente.'));
+    if (!_c.tenue && !_c.enPlan) {
+      return _expirer(tr('Vos places ont été remises en vente.'));
+    }
     setState(() => _panneau = _Panneau.ferme);
   }
 
@@ -443,7 +600,7 @@ class _PagePaiementState extends State<PagePaiement>
                           ),
                           Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 16),
-                            child: _choix(),
+                            child: _c.arretee ? _arrete() : _choix(),
                           ),
                           const SizedBox(height: 14),
                           if (conditionsEnLigne)
@@ -506,33 +663,40 @@ class _PagePaiementState extends State<PagePaiement>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _detail(),
-        const SizedBox(height: 26),
-        Text(
-          _c.sieges.length > 1
-              ? tr('Où envoyer vos billets ?')
-              : tr('Où envoyer votre billet ?'),
-          key: _cleEmail,
-          style: titre(24),
-        ),
-        const SizedBox(height: 12),
-        Champ(
-          controle: _email,
-          focus: _focusEmail,
-          label: tr('Adresse e-mail'),
-          indice: _c.emailExige
-              ? tr('Votre e-mail')
-              : tr('Votre e-mail (facultatif)'),
-          erreur: _erreurEmail,
-          aide: tr(
-            'Il sert aussi à les retrouver si vous changez de téléphone.',
+        if (_c.enPlan)
+          ..._suivi()
+        else ...[
+          _detail(),
+          const SizedBox(height: 26),
+          if (_c.offre != null) ..._facons(),
+          Text(
+            _c.sieges.length > 1
+                ? tr('Où envoyer vos billets ?')
+                : tr('Où envoyer votre billet ?'),
+            key: _cleEmail,
+            style: titre(24),
           ),
-          change: (v) {
-            widget.service.portefeuille.email = v;
-            if (_erreurEmail.isNotEmpty) setState(() => _erreurEmail = '');
-          },
-        ),
-        const SizedBox(height: 28),
+          const SizedBox(height: 12),
+          Champ(
+            controle: _email,
+            focus: _focusEmail,
+            label: tr('Adresse e-mail'),
+            indice: _c.emailExige || _plusieurs
+                ? tr('Votre e-mail')
+                : tr('Votre e-mail (facultatif)'),
+            erreur: _erreurEmail,
+            aide: _plusieurs
+                ? tr('Vous y recevrez aussi le suivi de vos versements.')
+                : tr(
+                    'Il sert aussi à les retrouver si vous changez de téléphone.',
+                  ),
+            change: (v) {
+              widget.service.portefeuille.email = v;
+              if (_erreurEmail.isNotEmpty) setState(() => _erreurEmail = '');
+            },
+          ),
+          const SizedBox(height: 28),
+        ],
         Text(
           _gratuit
               ? tr('Vos places sont gratuites')
@@ -540,24 +704,25 @@ class _PagePaiementState extends State<PagePaiement>
           style: titre(24),
         ),
         const SizedBox(height: 6),
-        Text.rich(
-          TextSpan(
-            text: _c.sieges.length > 1
-                ? tr('Vos places sont gardées encore ')
-                : tr('Votre place est gardée encore '),
-            children: [
-              TextSpan(
-                text: temps,
-                style: TextStyle(
-                  color: C.accent,
-                  fontWeight: FontWeight.w600,
-                  fontFeatures: [FontFeature.tabularFigures()],
+        if (!_c.enPlan)
+          Text.rich(
+            TextSpan(
+              text: _c.sieges.length > 1
+                  ? tr('Vos places sont gardées encore ')
+                  : tr('Votre place est gardée encore '),
+              children: [
+                TextSpan(
+                  text: temps,
+                  style: TextStyle(
+                    color: C.accent,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
+            style: texte(13.5, couleur: C.doux),
           ),
-          style: texte(13.5, couleur: C.doux),
-        ),
         const SizedBox(height: 12),
         if (_avis != null) ...[
           Semantics(
@@ -631,9 +796,125 @@ class _PagePaiementState extends State<PagePaiement>
               ),
             ),
         ],
+        if (_c.enPlan) ...[
+          const SizedBox(height: 34),
+          SuiteDuPlan(
+            _c,
+            service: widget.service,
+            fait: (c) => unawaited(_changer(c)),
+          ),
+        ],
       ],
     );
   }
+
+  Widget _champSomme() => Champ(
+    key: _cleSomme,
+    controle: _somme,
+    focus: _focusSomme,
+    label: tr('Combien versez-vous maintenant ?'),
+    indice: '$_auMoins',
+    clavier: TextInputType.number,
+    remplissage: const [],
+    erreur: _erreurSomme,
+    aide: _auMoins >= _auPlus
+        ? tr('C’est votre dernier versement : il solde tout.')
+        : tr('De {0} à {1}.', [francs(_auMoins), francs(_auPlus)]),
+    change: (_) => setState(() => _erreurSomme = ''),
+  );
+
+  /// Avant de payer : en une fois ou en plusieurs, puis la somme et les conditions.
+  List<Widget> _facons() => [
+    FaconDePayer(
+      _c,
+      plusieurs: _plusieurs,
+      change: (v) => setState(() {
+        _plusieurs = v;
+        _erreurSomme = _erreurEmail = '';
+        _accordManque = false;
+      }),
+    ),
+    if (_plusieurs) ...[
+      const SizedBox(height: 22),
+      Text(tr('Combien versez-vous maintenant ?'), style: titre(20)),
+      const SizedBox(height: 10),
+      _champSomme(),
+      const SizedBox(height: 18),
+      LesConditions(_c.offre!),
+      Accord(
+        oui: _accord,
+        faux: _accordManque,
+        change: (v) => setState(() {
+          _accord = v;
+          _accordManque = false;
+        }),
+      ),
+    ],
+    const SizedBox(height: 26),
+  ];
+
+  /// Paiement commencé : où il en est, et la somme du prochain versement.
+  List<Widget> _suivi() => [
+    if (widget.recu) ...[
+      Montee(
+        child: Semantics(
+          liveRegion: true,
+          child: Row(
+            children: [
+              Dessin(Icone.coche, taille: 24, trait: 3, couleur: C.accent),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(tr('Versement reçu. Merci !'), style: titre(20)),
+              ),
+            ],
+          ),
+        ),
+      ),
+      const SizedBox(height: 18),
+    ],
+    Avancement(_c, places: [for (final l in _c.lots) l.ou].join(' ; ')),
+    const SizedBox(height: 26),
+    Text(tr('Combien versez-vous maintenant ?'), style: titre(20)),
+    const SizedBox(height: 10),
+    _champSomme(),
+    const SizedBox(height: 26),
+  ];
+
+  /// Le paiement s'est arrêté avant la fin.
+  Widget _arrete() => Semantics(
+    liveRegion: true,
+    child: Column(
+      children: [
+        Text(motifArret(_c), textAlign: TextAlign.center, style: titre(26)),
+        const SizedBox(height: 10),
+        Text(
+          !_c.aRembourser
+              ? tr(
+                  'Selon les conditions acceptées, il n’y a rien à vous rendre.',
+                )
+              : _c.rendu
+              ? tr('Nous vous avons remboursé {0}.', [francs(_c.aRendre)])
+              : tr(
+                  'Nous vous remboursons {0}. Suivez-le dans « Mes billets ».',
+                  [francs(_c.aRendre)],
+                ),
+          textAlign: TextAlign.center,
+          style: texte(15, couleur: C.doux),
+        ),
+        const SizedBox(height: 20),
+        SizedBox(
+          width: double.infinity,
+          child: Bouton(
+            tr('Aller à Mes billets'),
+            onTap: () {
+              widget.service.portefeuille.onglet.value = 1;
+              Navigator.of(context).popUntil((r) => r.isFirst);
+            },
+          ),
+        ),
+      ],
+    ),
+  );
 
   /// Ce qu'on achète : quantité, catégorie, places et prix.
   Widget _detail() {
@@ -936,7 +1217,9 @@ class _PagePaiementState extends State<PagePaiement>
         const SizedBox(height: 4),
       ],
       Bouton(
-        tr('Payer {0}', [francs(_c.total)]),
+        _enTranches
+            ? tr('Verser {0}', [francs(_aPayer)])
+            : tr('Payer {0}', [francs(_aPayer)]),
         onTap: m.carte || (_numero.length == 10 && _erreur.isEmpty)
             ? _payer
             : null,

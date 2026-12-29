@@ -12,11 +12,15 @@ class ClientEssai extends http.BaseClient {
   ClientEssai([
     http.Client? vrai,
     this.renforce = const bool.fromEnvironment('RENFORCE'),
+    this.tranches = const bool.fromEnvironment('TRANCHES'),
   ]) : _vrai = vrai ?? http.Client();
   final http.Client _vrai;
 
   /// --dart-define=RENFORCE=true : billets renforcés, avec leur QR code tout de suite.
   final bool renforce;
+
+  /// --dart-define=TRANCHES=true : le paiement en plusieurs fois est proposé.
+  final bool tranches;
   final _commandes = <String, Map<String, dynamic>>{};
   List<Evenement>? _evenements;
   int _n = DateTime.now().millisecondsSinceEpoch;
@@ -83,6 +87,21 @@ class ClientEssai extends http.BaseClient {
               .toIso8601String(),
           'review': c['review'],
         });
+      case 'instalments' when chemin.length == 4:
+        final plan = c['plan'] as Map<String, dynamic>;
+        plan['postponed'] = false;
+        if (chemin.last == 'quit') {
+          plan['closedAs'] = 'quit';
+          c['status'] = 'refund';
+          c['refund'] = {'amountXof': plan['quitXof'], 'done': false};
+        }
+        return _repond(c);
+      case 'instalments':
+        c['attend'] = corps['amountXof'];
+        return _repond({'url': _page('$site/commande/${chemin[1]}/ESSAI')});
+      case 'confirm'
+          when corps['reference'] == 'ESSAI-OUI' && c['attend'] != null:
+        _verser(c);
       case 'pay' when c['totalXof'] == 0:
         _payer(c);
         return _repond({'url': null});
@@ -149,7 +168,9 @@ class ClientEssai extends http.BaseClient {
         },
     ];
     final jeton = 'essai-${_n++}';
+    final total = sieges.fold(0, (n, s) => n + (s['priceXof']! as int));
     return _commandes[jeton] = {
+      if (tranches && total > 0) 'offer': _regles(total),
       'token': jeton,
       'event': e.slug,
       'status': 'pending',
@@ -157,9 +178,63 @@ class ClientEssai extends http.BaseClient {
       'feeXof': 0,
       'emailRequired': true,
       'secured': renforce,
-      'totalXof': sieges.fold(0, (n, s) => n + (s['priceXof']! as int)),
+      'totalXof': total,
       'seats': sieges,
     };
+  }
+
+  Map<String, dynamic> _regles(int total) => {
+    'mode': 'free',
+    'firstXof': (total * .3 / 5).ceil() * 5,
+    'deadline': DateTime.now()
+        .add(const Duration(days: 12))
+        .toUtc()
+        .toIso8601String(),
+    'maxPayments': 4,
+    'minPaymentXof': 1000,
+    'feePercent': 2.5,
+    'refunds': {
+      for (final (r, frais) in const [
+        ('cancelled', false),
+        ('postponed', false),
+        ('soldout', false),
+        ('late', true),
+        ('quit', true),
+      ])
+        r: {'percent': 100, 'minusFees': frais},
+    },
+  };
+
+  void _verser(Map<String, dynamic> c) {
+    final somme = c.remove('attend') as int, total = c['totalXof'] as int;
+    final avant = c['plan'] as Map<String, dynamic>?;
+    final verse = (avant?['paidXof'] as int? ?? 0) + somme;
+    final encore = (avant?['paymentsLeft'] as int? ?? 4) - 1;
+    c['plan'] = {
+      ...?c.remove('offer') as Map<String, dynamic>? ?? avant,
+      'paidXof': verse,
+      'leftXof': total - verse,
+      'paymentsLeft': encore,
+      'leastXof': encore == 1 || total - verse < 1000 ? total - verse : 1000,
+      'quitXof': (verse * .975).round(),
+      'postponed': false,
+      'stock': [
+        {
+          'category': (c['seats'] as List).first['category'],
+          'left': 42,
+          'percent': 14,
+        },
+      ],
+      'payments': [
+        ...?avant?['payments'] as List?,
+        {
+          'at': DateTime.now().toUtc().toIso8601String(),
+          'method': 'orange',
+          'amountXof': somme,
+        },
+      ],
+    };
+    verse < total ? c['status'] = 'plan' : _payer(c);
   }
 
   Future<void> _lireEvenements() async {
