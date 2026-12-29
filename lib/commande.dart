@@ -238,6 +238,9 @@ class Commande {
         json['revealAt'] as String? ?? '',
       )?.toUtc(),
       porteur = json['device'] as String?,
+      recu =
+          json['receivedFrom'] as String? ??
+          (json['received'] == true ? '' : null),
       fin = DateTime.now().add(
         Duration(seconds: (json['expiresIn'] as num?)?.toInt() ?? 0),
       ),
@@ -290,6 +293,10 @@ class Commande {
   /// Nom du téléphone qui porte les billets ; vide tant qu'aucun ne l'a fait.
   final String? porteur;
 
+  /// Billet reçu : l'adresse masquée de qui l'a envoyé, vide si elle est inconnue.
+  /// `null` : acheté ici.
+  final String? recu;
+
   /// Du plus cher au moins cher.
   List<Lot> get lots {
     final l = <(String, int, int), List<Siege>>{};
@@ -313,12 +320,32 @@ class Commande {
   /// Les places encore ici.
   int get restantes => sieges.where((s) => s.envoye == null).length;
 
+  /// « Reçu de… » : ce billet vient de quelqu'un d'autre.
+  String? get provenance {
+    if (recu case final r?) {
+      return r.isEmpty ? tr('Reçu d’un ami') : tr('Reçu de {0}', [r]);
+    }
+    return null;
+  }
+
+  /// « Envoyé à… » : des places sont parties chez quelqu'un d'autre.
+  String? get envois {
+    final l = [for (final s in sieges) ?s.envoye];
+    if (l.isEmpty) return null;
+    final a = {for (final e in l) e.a};
+    return a.length > 1
+        ? tr('{0} billets envoyés', [l.length])
+        : a.first.isEmpty
+        ? tr('Envoyé à une autre personne')
+        : tr('Envoyé à {0}', [a.first]);
+  }
+
   /// La même commande, avec ce que le site vient d'en dire : entrées, téléphone, envois.
   Commande avecEtat(Map<String, dynamic> etat) {
     final l = etat['tickets'] as List;
     return Commande.lire({
       ...json,
-      for (final c in const ['revealAt', 'device'])
+      for (final c in const ['revealAt', 'device', 'receivedFrom'])
         if (etat.containsKey(c)) c: etat[c],
       'seats': [
         for (final (i, s) in (json['seats'] as List).indexed)

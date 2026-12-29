@@ -10,7 +10,12 @@ const anglais = <String, String>{
   '1 place prête, même sans connexion': '1 ticket ready, even offline',
   '{0} places prêtes, même sans connexion': '{0} tickets ready, even offline',
   'Déjà passées': 'Past events',
-  'Retrouver un autre billet': 'Find another ticket',
+  'Il manque un billet ?': 'Missing a ticket?',
+  'Reçu de {0}': 'From {0}',
+  'Reçu d’un ami': 'From a friend',
+  'Envoyé à {0}': 'Sent to {0}',
+  'Envoyé à une autre personne': 'Sent to someone else',
+  '{0} billets envoyés': '{0} tickets sent',
   'Paiement arrivé trop tard : nous allons vous rembourser.':
       'Your payment arrived too late: we will refund you.',
   'à rembourser': 'to refund',
@@ -30,7 +35,7 @@ const anglais = <String, String>{
   'Vos places achetées apparaîtront ici.':
       'The tickets you buy will appear here.',
   'Voir l’agenda': 'See what’s on',
-  'Retrouver mes billets': 'Find my tickets',
+  'J’ai déjà un billet': 'I already have a ticket',
 
   // Réglages
   'Réglages': 'Settings',
@@ -393,14 +398,17 @@ const anglais = <String, String>{
   'Entrez les 6 chiffres du code.': 'Enter the 6 digits of the code.',
   'Cette adresse n’est pas complète.': 'This address is not complete.',
   'Retour': 'Back',
-  'Entrez l’e-mail ou le numéro de téléphone utilisé pour l’achat. Un code partira à l’e-mail donné ce jour-là.':
-      'Enter the email or phone number used to buy. We’ll send a code to the email given that day.',
+  'Mettre un billet sur ce téléphone': 'Put a ticket on this phone',
+  'Entrez l’e-mail ou le numéro de l’achat. Un ami vous a envoyé un billet ? Entrez l’e-mail où vous l’avez reçu.':
+      'Enter the email or phone number used to buy it. Did a friend send you a ticket? Enter the email that received it.',
+  'Un billet que vous avez envoyé ne revient pas ici.':
+      'A ticket you sent to someone does not come back here.',
   'E-mail ou numéro de téléphone': 'Email or phone number',
   'E-mail ou numéro': 'Email or number',
   'Recevoir le code': 'Get the code',
   ' et ': ' and ',
-  'Si des billets à venir ont été achetés avec {0}, le code vient d’y être envoyé. Regardez aussi dans les indésirables.':
-      'If upcoming tickets were bought with {0}, the code has just been sent there. Check your spam folder too.',
+  'Si des billets à venir sont liés à {0}, le code vient d’y être envoyé. Regardez aussi dans les indésirables.':
+      'If upcoming tickets are linked to {0}, the code has just been sent there. Check your spam folder too.',
   'Voir mes billets': 'See my tickets',
   'Renvoyer un code': 'Send a new code',
 

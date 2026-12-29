@@ -427,7 +427,7 @@ class PageBillets extends StatelessWidget {
                 ],
                 const SizedBox(height: 6),
                 Bouton(
-                  tr('Retrouver un autre billet'),
+                  tr('Il manque un billet ?'),
                   clair: true,
                   onTap: () => _retrouver(context),
                 ),
@@ -512,6 +512,18 @@ class PageBillets extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: texte(12.5, couleur: C.doux),
                     ),
+                    for (final mot in [
+                      a.commande.provenance,
+                      a.commande.envois,
+                    ])
+                      if (mot != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 3),
+                          child: Text(
+                            mot,
+                            style: texte(12.5, gras: true, couleur: C.accent),
+                          ),
+                        ),
                   ],
                 ),
               ),
@@ -604,7 +616,7 @@ class PageBillets extends StatelessWidget {
                     ),
                     const SizedBox(height: 10),
                     Bouton(
-                      tr('Retrouver mes billets'),
+                      tr('J’ai déjà un billet'),
                       clair: true,
                       onTap: () => _retrouver(context),
                     ),

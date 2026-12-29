@@ -504,6 +504,14 @@ class _PageBilletState extends State<PageBillet>
                         tr('{0} à {1}', [dateLongue(e.jour), heure(e.debut)]),
                         style: texte(13, couleur: C.doux),
                       ),
+                      if (_c.provenance case final mot?)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 3),
+                          child: Text(
+                            mot,
+                            style: texte(13, gras: true, couleur: C.accent),
+                          ),
+                        ),
                     ],
                   ),
                 ),

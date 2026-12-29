@@ -74,6 +74,8 @@ class Site {
   List<String?> entrees = [null, null];
 
   // Billets renforcés.
+  /// Billet reçu : de qui.
+  String? recuDe;
   bool renforce = false;
   String? porteur, revele;
   final envois = <String, Map<String, Object?>>{};
@@ -109,6 +111,7 @@ class Site {
     'cancelled': annule,
     if (statut == 'refund') 'refund': {'amountXof': 30000, 'done': rendu},
     'emailRequired': emailExige,
+    if (recuDe != null) ...{'received': true, 'receivedFrom': recuDe},
     if (renforce) ...{'secured': true, 'revealAt': revele, 'device': porteur},
     'seats': [
       for (final n in [1, 2])
@@ -756,9 +759,9 @@ void main() {
     await passe(t);
     await t.tap(find.text('Mes billets'));
     await passe(t);
-    await t.ensureVisible(find.text('Retrouver mes billets'));
+    await t.ensureVisible(find.text('J’ai déjà un billet'));
     await t.pump();
-    await t.tap(find.text('Retrouver mes billets'));
+    await t.tap(find.text('J’ai déjà un billet'));
     await passe(t);
     Future<void> bouton(String nom) async {
       await t.ensureVisible(find.text(nom));
@@ -1068,6 +1071,35 @@ void main() {
     await t.tap(find.text('Mettre sur ce téléphone'));
     await passe(t, 6);
     expect(qrCode(), findsOneWidget);
+  });
+
+  testWidgets('billet reçu, billet envoyé : la liste dit qui', (t) async {
+    telephone('CLE-A');
+    final site = Site()
+      ..renforce = true
+      ..recuDe = 'j•••@essai.test';
+    await avecBillets(t, site, [3]);
+    expect(find.text('Reçu de j•••@essai.test'), findsOneWidget);
+    await t.tap(find.text('Sortie 3'));
+    await passe(t, 6);
+    expect(find.text('Reçu de j•••@essai.test'), findsWidgets);
+    await t.pumpWidget(const SizedBox());
+
+    final parti = Site()..renforce = true;
+    parti.envois[Site.refs[0]] = {'to': 'k•••@essai.test', 'canTakeBack': true};
+    await avecBillets(t, parti, [3]);
+    expect(find.text('Envoyé à k•••@essai.test'), findsOneWidget);
+    expect(find.textContaining('Reçu'), findsNothing);
+    await t.pumpWidget(const SizedBox());
+
+    // Sans e-mail connu, ou gardé avant cette indication.
+    Commande lue(Map<String, Object?> j) => Commande.lire({
+      ...jsonDecode(jsonEncode(Site()._vue())) as Map<String, dynamic>,
+      ...j,
+    });
+    expect(lue({'receivedFrom': ''}).provenance, 'Reçu d’un ami');
+    expect(lue({'received': true}).provenance, 'Reçu d’un ami');
+    expect(lue({'received': false}).provenance, isNull);
   });
 
   testWidgets('les sorties passées sont rangées dessous', (t) async {

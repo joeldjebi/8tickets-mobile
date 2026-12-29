@@ -218,7 +218,7 @@ void main() {
       s.portefeuille.onglet.value = 1;
       await suite(t);
       expect(find.text('Mettez l’app à jour'), findsNothing);
-      expect(find.text('Retrouver mes billets'), findsOneWidget);
+      expect(find.text('J’ai déjà un billet'), findsOneWidget);
     });
 
     testWidgets('sans version connue, l’app ne demande rien', (t) async {

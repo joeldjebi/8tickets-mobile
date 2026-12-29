@@ -251,9 +251,9 @@ class _PageRetrouverState extends State<PageRetrouver> {
   Widget _demande() => _page(
     'demande',
     icone: Icone.billet,
-    nom: tr('Retrouver mes billets'),
+    nom: tr('Mettre un billet sur ce téléphone'),
     phrase: tr(
-      'Entrez l’e-mail ou le numéro de téléphone utilisé pour l’achat. Un code partira à l’e-mail donné ce jour-là.',
+      'Entrez l’e-mail ou le numéro de l’achat. Un ami vous a envoyé un billet ? Entrez l’e-mail où vous l’avez reçu.',
     ),
     champ: Champ(
       controle: _contact,
@@ -265,6 +265,13 @@ class _PageRetrouverState extends State<PageRetrouver> {
     ),
     bouton: tr('Recevoir le code'),
     suite: _envoyer,
+    fin: Padding(
+      padding: const EdgeInsets.only(top: 14),
+      child: Text(
+        tr('Un billet que vous avez envoyé ne revient pas ici.'),
+        style: texte(13.5, couleur: C.doux),
+      ),
+    ),
   );
 
   Widget _saisie(Recherche r) {
@@ -279,7 +286,7 @@ class _PageRetrouverState extends State<PageRetrouver> {
               [ou],
             )
           : tr(
-              'Si des billets à venir ont été achetés avec {0}, le code vient d’y être envoyé. Regardez aussi dans les indésirables.',
+              'Si des billets à venir sont liés à {0}, le code vient d’y être envoyé. Regardez aussi dans les indésirables.',
               [ou],
             ),
       champ: _cases(),
