@@ -1,4 +1,5 @@
 import 'evenement.dart';
+import 'langue.dart';
 
 /// Jour d'Abidjan, à minuit.
 DateTime jourDe(DateTime d) {
@@ -14,7 +15,7 @@ class Filtre {
   final bool coeur;
 }
 
-const favorisNom = 'Mes favoris';
+String get favorisNom => tr('Mes favoris');
 
 /// Seulement les filtres utiles : aucun ne mène à une page vide, ni à la liste entière.
 List<Filtre> filtres(
@@ -29,15 +30,15 @@ List<Filtre> filtres(
   return [
     Filtre(favorisNom, favori, coeur: true),
     Filtre(
-      'Ce week-end',
+      tr('Ce week-end'),
       (e) => !e.jour.isBefore(vendredi) && !e.jour.isAfter(dimanche),
     ),
     Filtre(
-      'Ce mois-ci',
+      tr('Ce mois-ci'),
       (e) => e.jour.year == auj.year && e.jour.month == auj.month,
     ),
-    for (final g in genres) Filtre(g, (e) => e.genre == g),
-    Filtre('Gratuit', (e) => e.prixMin == 0),
+    for (final g in genres) Filtre(tr(g), (e) => e.genre == g),
+    Filtre(tr('Gratuit'), (e) => e.prixMin == 0),
   ].where((f) {
     final n = liste.where(f.garde).length;
     return n > 0 && (f.coeur || n < liste.length);

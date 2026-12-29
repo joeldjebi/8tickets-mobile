@@ -13,6 +13,8 @@ import 'favoris.dart';
 import 'nouveautes.dart';
 import 'portefeuille.dart';
 import 'push.dart';
+import 'langue.dart';
+import 'vendre.dart';
 
 /// Autre serveur pour un essai : flutter run --dart-define=SITE=http://localhost:3100
 const site = String.fromEnvironment(
@@ -76,6 +78,7 @@ class Service {
   final http.Client _client;
   late final portefeuille = Portefeuille(this);
   late final nouveautes = Nouveautes(this);
+  late final suivi = Suivi((code) => _post('links/$code', {}));
   final Favoris favoris;
   static const _cle = 'agenda';
 
@@ -131,12 +134,12 @@ class Service {
       return j;
     }
     if (r.statusCode == 429) {
-      throw const Refus('Trop d’essais. Attendez une minute.', 429);
+      throw Refus(tr('Trop d’essais. Attendez une minute.'), 429);
     }
     if (r.statusCode == 500) throw http.ClientException('500');
     final m = j is Map ? j['message'] : null;
     throw Refus(
-      m is List ? '${m.first}' : '${m ?? 'Le site ne répond pas.'}',
+      trSite(m is List ? '${m.first}' : '${m ?? 'Le site ne répond pas.'}'),
       r.statusCode,
     );
   }
@@ -170,7 +173,18 @@ class Service {
       'event': slug,
       'seats': places,
       'replaces': ?remplace,
+      'from': ?await suivi.de(slug),
     }),
+  );
+
+  /// Applique un code promo ; vide, le retire. Rend la commande et son nouveau prix.
+  Future<Commande> promo(String jeton, String code) async =>
+      _commande(await _post('orders/$jeton/promo', {'code': code}));
+
+  /// « Prévenez-moi » : un seul message, par e-mail ou sur ce téléphone.
+  Future<void> attendre(String slug, {String? email, String? adresse}) => _post(
+    'events/${Uri.encodeComponent(slug)}/waitlist',
+    {'email': ?email, 'token': ?adresse},
   );
 
   Future<Commande> commande(String jeton) async =>
@@ -179,6 +193,28 @@ class Service {
   /// Ce que sont devenus les billets : entrées, téléphone porteur, envois.
   Future<Map<String, dynamic>> etat(String jeton) async =>
       await _get('orders/$jeton/tickets/screen') as Map<String, dynamic>;
+
+  /// Note et mot laissés après l'événement ; `note` vide : seulement les lire.
+  Future<Map<String, dynamic>> avis(
+    String jeton, [
+    int? note,
+    String mot = '',
+  ]) async =>
+      await (note == null
+              ? _get('orders/$jeton/review')
+              : _lireReponse(
+                  _client
+                      .put(
+                        Uri.parse('$site/api/orders/$jeton/review'),
+                        headers: {
+                          'Content-Type': 'application/json',
+                          'Origin': site,
+                        },
+                        body: jsonEncode({'rating': note, 'comment': mot}),
+                      )
+                      .timeout(const Duration(seconds: 12)),
+                ))
+          as Map<String, dynamic>;
 
   /// Donne l'adresse de ce téléphone, pour les messages de cette commande.
   Future<void> prevenir(String jeton, String adresse, String plateforme) =>

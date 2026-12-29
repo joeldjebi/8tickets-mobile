@@ -2,6 +2,8 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart' show mergeSort;
 
+import 'langue.dart';
+
 /// La salle en 3D, portée du moteur du site (`apps/web/src/site/hall.js`) : mêmes
 /// positions, mêmes numéros. Scène à l'origine, public vers +z. Toute retouche se
 /// fait des deux côtés ; `test/salle_test.dart` compare les deux moteurs.
@@ -66,13 +68,13 @@ class Porte {
 
   /// « Entrée Business et First » ; court si elle n'a pas de nom.
   String get titre {
-    if (type == 'mixte' && nom.isEmpty) return 'Porte';
+    if (type == 'mixte' && nom.isEmpty) return tr('Porte');
     final t = switch (type) {
-      'entree' => 'Entrée',
-      'sortie' => 'Sortie',
-      _ => 'Entrée et sortie',
+      'entree' => tr('Entrée'),
+      'sortie' => tr('Sortie'),
+      _ => tr('Entrée et sortie'),
     };
-    return nom.isEmpty ? t : '$t $nom';
+    return nom.isEmpty ? t : trSite('$t $nom');
   }
 }
 

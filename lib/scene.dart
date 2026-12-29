@@ -6,6 +6,7 @@ import 'evenement.dart';
 import 'service.dart';
 import 'teintes.dart';
 import 'theme.dart';
+import 'langue.dart';
 
 /// Vol de l'affiche entre l'agenda et la scène.
 class VolAffiche extends StatelessWidget {
@@ -24,7 +25,7 @@ class VolAffiche extends StatelessWidget {
         child: Image(
           image: ResizeImage(imageAffiche(evenement), width: 700),
           fit: BoxFit.cover,
-          errorBuilder: (_, _, _) => const ColoredBox(color: C.vin),
+          errorBuilder: (_, _, _) => const ColoredBox(color: C.encre),
         ),
       ),
       child: child,
@@ -196,7 +197,7 @@ class _SceneState extends State<Scene> with TickerProviderStateMixin {
                           borderRadius: BorderRadius.circular(99),
                         ),
                         child: Text(
-                          e.genre,
+                          tr(e.genre),
                           style: texte(13, couleur: Colors.white, gras: true),
                         ),
                       ),
@@ -276,7 +277,7 @@ class _SceneState extends State<Scene> with TickerProviderStateMixin {
             ),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(14),
-              child: image(label: 'Affiche de ${e.nom}'),
+              child: image(label: tr('Affiche de {0}', [e.nom])),
             ),
           ),
         ),

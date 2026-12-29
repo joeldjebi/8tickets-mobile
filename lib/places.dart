@@ -13,12 +13,13 @@ import 'service.dart';
 import 'talon.dart';
 import 'theme.dart';
 import 'vue_salle.dart';
+import 'langue.dart';
 
 /// Huit places au plus par commande, comme sur le site.
 const _maximum = 8;
-const _plein = 'Huit places maximum par commande';
+String get _plein => tr('Huit places maximum par commande');
 
-String _pluriel(int n) => n > 1 ? '$n places' : '$n place';
+String _pluriel(int n) => n > 1 ? tr('{0} places', [n]) : tr('{0} place', [n]);
 
 /// Première étape de la commande : la salle en relief et le choix des places.
 class PagePlaces extends StatefulWidget {
@@ -122,7 +123,7 @@ class _PagePlacesState extends State<PagePlaces> with WidgetsBindingObserver {
     } catch (_) {
       if (mounted && !_aJour) {
         _aJour = true;
-        _annoncer('Pas de connexion : des places ont pu être prises.');
+        _annoncer(tr('Pas de connexion : des places ont pu être prises.'));
       }
       return;
     }
@@ -170,8 +171,10 @@ class _PagePlacesState extends State<PagePlaces> with WidgetsBindingObserver {
       HapticFeedback.heavyImpact();
       _annoncer(
         avant - _choisies.length > 1
-            ? 'Des places que vous aviez choisies viennent d’être prises.'
-            : 'Une de vos places vient d’être prise. Choisissez-en une autre.',
+            ? tr('Des places que vous aviez choisies viennent d’être prises.')
+            : tr(
+                'Une de vos places vient d’être prise. Choisissez-en une autre.',
+              ),
       );
     }
     _regard.rafraichir();
@@ -212,7 +215,9 @@ class _PagePlacesState extends State<PagePlaces> with WidgetsBindingObserver {
     _geste++;
     if (_choisies.length >= _maximum) return _refuser(_plein);
     final s = _suivante();
-    if (s == null) return _refuser('Plus de place libre dans cette catégorie');
+    if (s == null) {
+      return _refuser(tr('Plus de place libre dans cette catégorie'));
+    }
     setState(() {
       if (_choisies.isEmpty && !s.debout) _regard.approcher(s.bloc);
       _ajouter(s);
@@ -278,18 +283,20 @@ class _PagePlacesState extends State<PagePlaces> with WidgetsBindingObserver {
       final s = quoi.places
           .where((s) => !s.prise && !s.horsVente && !_choisies.contains(s))
           .firstOrNull;
-      if (s == null) return _refuser('${quoi.id} : plus de place libre');
+      if (s == null) {
+        return _refuser(tr('{0} : plus de place libre', [quoi.id]));
+      }
       return _choisir(s);
     }
     _choisir(quoi as Place);
   }
 
   void _choisir(Place s) {
-    if (s.horsVente) return _refuser('Cette place n’est pas en vente');
-    if (s.prise) return _refuser('Cette place est déjà prise');
+    if (s.horsVente) return _refuser(tr('Cette place n’est pas en vente'));
+    if (s.prise) return _refuser(tr('Cette place est déjà prise'));
     if (s.cat != _cat) {
       _categorie(s.cat);
-      _annoncer('Catégorie changée : ${_e.categories[s.cat].nom}');
+      _annoncer(tr('Catégorie changée : {0}', [_e.categories[s.cat].nom]));
     }
     if (_choisies.contains(s)) {
       HapticFeedback.lightImpact();
@@ -306,7 +313,7 @@ class _PagePlacesState extends State<PagePlaces> with WidgetsBindingObserver {
         vite = calme(context);
     if (choix == null) {
       return _refuser(
-        'Pas assez de places côte à côte ici. Essayez une autre catégorie.',
+        tr('Pas assez de places côte à côte ici. Essayez une autre catégorie.'),
       );
     }
     final b = choix.first.bloc;
@@ -333,7 +340,9 @@ class _PagePlacesState extends State<PagePlaces> with WidgetsBindingObserver {
     final s = b.places
         .where((s) => !s.prise && !_choisies.contains(s))
         .firstOrNull;
-    if (s == null || n >= b.libres) return _refuser('${b.nom} : complet');
+    if (s == null || n >= b.libres) {
+      return _refuser(tr('{0} : complet', [b.nom]));
+    }
     setState(() => _ajouter(s));
   }
 
@@ -386,11 +395,20 @@ class _PagePlacesState extends State<PagePlaces> with WidgetsBindingObserver {
           ids,
           remplace: enCours[_e.slug]?.jeton,
         );
+        // Un code déjà accepté suit le nouveau choix, s'il y vaut encore.
+        if (enCours[_e.slug]?.promo case final code?) {
+          final jeton = c.jeton;
+          c =
+              await widget.service
+                  .promo(jeton, code)
+                  .then<Commande?>((p) => p, onError: (_) => null) ??
+              c;
+        }
         enCours[_e.slug] = c;
       } on Refus catch (r) {
         refus = r.message;
       } catch (_) {
-        refus = 'Pas de connexion. Réessayez dans un instant.';
+        refus = tr('Pas de connexion. Réessayez dans un instant.');
       }
       if (!mounted) return;
       setState(() => _occupe = false);
@@ -427,7 +445,7 @@ class _PagePlacesState extends State<PagePlaces> with WidgetsBindingObserver {
     );
     if (!mounted) return;
     if (fini ?? false) {
-      _annoncer('Le temps est écoulé : vos places ne sont plus gardées.');
+      _annoncer(tr('Le temps est écoulé : vos places ne sont plus gardées.'));
     }
     await _relever();
   }
@@ -448,7 +466,7 @@ class _PagePlacesState extends State<PagePlaces> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) => AnnotatedRegion(
-    value: SystemUiOverlayStyle.dark,
+    value: C.barres,
     child: Scaffold(
       bottomNavigationBar: _pied(),
       body: SafeArea(
@@ -543,11 +561,11 @@ class _PagePlacesState extends State<PagePlaces> with WidgetsBindingObserver {
 
   Widget _nombre() => Row(
     children: [
-      Expanded(child: Text('Combien de places ?', style: titre(17))),
+      Expanded(child: Text(tr('Combien de places ?'), style: titre(17))),
       const SizedBox(width: 10),
       _Compteur(
         _choisies.length,
-        nom: 'place',
+        nom: tr('place'),
         onMoins: _choisies.isEmpty ? null : _retirer,
         onPlus: _choisies.length < _maximum ? _encore : null,
       ),
@@ -600,10 +618,10 @@ class _PagePlacesState extends State<PagePlaces> with WidgetsBindingObserver {
         constraints: const BoxConstraints(minHeight: 54),
         padding: const EdgeInsets.fromLTRB(10, 8, 9, 8),
         decoration: BoxDecoration(
-          color: choisie ? C.vin : Colors.white,
+          color: choisie ? C.choix : C.carte,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
-            color: choisie ? C.vin : const Color(0x262A060C),
+            color: choisie ? C.choix : C.voile(0x26),
             width: 1.5,
           ),
         ),
@@ -621,7 +639,9 @@ class _PagePlacesState extends State<PagePlaces> with WidgetsBindingObserver {
                     style: texte(
                       11.5,
                       gras: true,
-                      couleur: choisie ? const Color(0xCCFFFFFF) : C.doux,
+                      couleur: choisie
+                          ? C.surChoix.withValues(alpha: .8)
+                          : C.doux,
                     ),
                   ),
                 ),
@@ -634,14 +654,14 @@ class _PagePlacesState extends State<PagePlaces> with WidgetsBindingObserver {
               fit: BoxFit.scaleDown,
               child: Text(
                 complet
-                    ? 'Complet'
+                    ? tr('Complet')
                     : c.prix == 0
-                    ? 'Gratuit'
+                    ? tr('Gratuit')
                     : francs(c.prix),
                 style: titre(
                   16,
                   couleur: choisie
-                      ? Colors.white
+                      ? C.surChoix
                       : complet
                       ? C.doux
                       : C.vin,
@@ -661,7 +681,7 @@ class _PagePlacesState extends State<PagePlaces> with WidgetsBindingObserver {
       color: Color(c.couleur),
       borderRadius: BorderRadius.circular(5),
       border: Border.all(
-        color: sombre ? const Color(0x55FFFFFF) : const Color(0x402A060C),
+        color: sombre ? C.surChoix.withValues(alpha: .33) : C.voile(0x40),
         width: 1.5,
       ),
     ),
@@ -671,10 +691,12 @@ class _PagePlacesState extends State<PagePlaces> with WidgetsBindingObserver {
   Widget _zones() => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Text('Combien de places ?', style: titre(17)),
+      Text(tr('Combien de places ?'), style: titre(17)),
       const SizedBox(height: 3),
       Text(
-        'Pas de numéro : vous vous installez librement dans votre catégorie.',
+        tr(
+          'Pas de numéro : vous vous installez librement dans votre catégorie.',
+        ),
         style: texte(13, couleur: C.doux),
       ),
       const SizedBox(height: 6),
@@ -685,7 +707,7 @@ class _PagePlacesState extends State<PagePlaces> with WidgetsBindingObserver {
             border: Border(
               bottom: i == _e.categories.length - 1
                   ? BorderSide.none
-                  : const BorderSide(color: C.trait),
+                  : BorderSide(color: C.trait),
             ),
           ),
           child: Row(
@@ -698,15 +720,17 @@ class _PagePlacesState extends State<PagePlaces> with WidgetsBindingObserver {
                   children: [
                     Text(c.nom, style: texte(15, gras: true, hauteur: 1.25)),
                     Text(
-                      c.prix == 0 ? 'Gratuit' : francs(c.prix),
+                      c.prix == 0 ? tr('Gratuit') : francs(c.prix),
                       style: titre(15, hauteur: 1.25),
                     ),
                     if (_salle.blocs[i].libres < 50)
                       Text(
                         _salle.blocs[i].libres == 0
-                            ? 'Complet'
-                            : 'Plus que ${_pluriel(_salle.blocs[i].libres)}',
-                        style: texte(12, couleur: C.rouge, gras: true),
+                            ? tr('Complet')
+                            : tr('Plus que {0}', [
+                                _pluriel(_salle.blocs[i].libres),
+                              ]),
+                        style: texte(12, couleur: C.accent, gras: true),
                       ),
                   ],
                 ),
@@ -714,7 +738,7 @@ class _PagePlacesState extends State<PagePlaces> with WidgetsBindingObserver {
               const SizedBox(width: 10),
               _Compteur(
                 _dans(i),
-                nom: 'place ${c.nom}',
+                nom: tr('place {0}', [c.nom]),
                 onMoins: _dans(i) > 0 ? () => _moins(i) : null,
                 onPlus:
                     _choisies.length < _maximum &&
@@ -752,8 +776,10 @@ class _PagePlacesState extends State<PagePlaces> with WidgetsBindingObserver {
           Positioned.fill(
             child: Semantics(
               label: _libre
-                  ? 'Vue de la salle, indicative'
-                  : 'Plan de la salle en relief. Le bouton Choisir pour moi place automatiquement.',
+                  ? tr('Vue de la salle, indicative')
+                  : tr(
+                      'Plan de la salle en relief. Le bouton Choisir pour moi place automatiquement.',
+                    ),
               image: true,
               child: VueSalle(
                 key: _vue,
@@ -815,30 +841,32 @@ class _PagePlacesState extends State<PagePlaces> with WidgetsBindingObserver {
   String _conseil() {
     final s = _regard.depuis, b = _regard.bloc;
     if (s != null) {
-      if (_libre) return 'Vue indicative depuis ${s.bloc.nom}';
+      if (_libre) return tr('Vue indicative depuis {0}', [s.bloc.nom]);
       return s.debout
-          ? 'Vue depuis ${s.bloc.id}, debout'
-          : 'Bloc ${s.bloc.id}, rang ${s.rang}, siège ${s.num}';
+          ? tr('Vue depuis {0}, debout', [s.bloc.id])
+          : tr('Bloc {0}, rang {1}, siège {2}', [s.bloc.id, s.rang, s.num]);
     }
-    if (_libre) return 'Vue indicative. Glissez pour tourner.';
+    if (_libre) return tr('Vue indicative. Glissez pour tourner.');
     if (b != null) {
       final n = _restantes(_cat, b), c = _e.categories[_cat].nom;
       return n == 0
-          ? 'Bloc ${b.id} · rien de libre en $c'
-          : 'Bloc ${b.id} · $n ${n > 1 ? 'libres' : 'libre'} en $c';
+          ? tr('Bloc {0} · rien de libre en {1}', [b.id, c])
+          : n > 1
+          ? tr('Bloc {0} · {1} libres en {2}', [b.id, n, c])
+          : tr('Bloc {0} · 1 libre en {1}', [b.id, c]);
     }
     return _choisies.isEmpty
-        ? 'Touchez un bloc, puis vos sièges'
+        ? tr('Touchez un bloc, puis vos sièges')
         : _choisies.length > 1
-        ? 'Vos places sont choisies'
-        : 'Votre place est choisie';
+        ? tr('Vos places sont choisies')
+        : tr('Votre place est choisie');
   }
 
   List<Widget> _actions() {
     if (_regard.depuis != null) {
       return [
         _Puce(
-          'Quitter cette vue',
+          tr('Quitter cette vue'),
           Icone.croix,
           onTap: () => setState(() => _regard.asseoir(null)),
         ),
@@ -851,7 +879,7 @@ class _PagePlacesState extends State<PagePlaces> with WidgetsBindingObserver {
     return [
       if (b != null)
         _Puce(
-          'Salle',
+          tr('Salle'),
           Icone.retour,
           onTap: () {
             _geste++;
@@ -861,7 +889,7 @@ class _PagePlacesState extends State<PagePlaces> with WidgetsBindingObserver {
       else if (!_libre)
         Flexible(
           child: _Puce(
-            'Choisir pour moi',
+            tr('Choisir pour moi'),
             Icone.baguette,
             rouge: true,
             onTap: _pourMoi,
@@ -872,7 +900,7 @@ class _PagePlacesState extends State<PagePlaces> with WidgetsBindingObserver {
       if (mienne != null) ...[
         const SizedBox(width: 8),
         _Puce(
-          'Ma vue',
+          tr('Ma vue'),
           Icone.oeil,
           onTap: () {
             _geste++;
@@ -886,11 +914,11 @@ class _PagePlacesState extends State<PagePlaces> with WidgetsBindingObserver {
   Widget _pied() {
     final n = _choisies.length;
     final frais = _total > 0 && _frais > 0
-        ? ' + ${francs(_frais)} de frais'
+        ? tr(' + {0} de frais', [francs(_frais)])
         : '';
     return Container(
-      decoration: const BoxDecoration(
-        color: Colors.white,
+      decoration: BoxDecoration(
+        color: C.fond,
         border: Border(top: BorderSide(color: C.trait)),
       ),
       child: SafeArea(
@@ -920,9 +948,9 @@ class _PagePlacesState extends State<PagePlaces> with WidgetsBindingObserver {
                   maxWidth: MediaQuery.sizeOf(context).width * .56,
                 ),
                 child: n == 0
-                    ? const Bouton('Choisissez une place', onTap: null)
+                    ? Bouton(tr('Choisissez une place'), onTap: null)
                     : Bouton(
-                        _occupe ? 'Un instant…' : 'Continuer',
+                        _occupe ? tr('Un instant…') : tr('Continuer'),
                         icone: _occupe ? null : Icone.fleche,
                         onTap: _occupe ? null : _continuer,
                       ),
@@ -956,7 +984,7 @@ class _Puce extends StatelessWidget {
         constraints: const BoxConstraints(minHeight: 44),
         padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 8),
         decoration: BoxDecoration(
-          color: rouge ? C.rouge : Colors.white,
+          color: rouge ? C.rouge : C.carte,
           borderRadius: BorderRadius.circular(99),
           boxShadow: const [
             BoxShadow(
@@ -973,7 +1001,7 @@ class _Puce extends StatelessWidget {
               icone,
               taille: 18,
               trait: 2.2,
-              couleur: rouge ? Colors.white : C.rouge,
+              couleur: rouge ? Colors.white : C.accent,
             ),
             const SizedBox(width: 8),
             Flexible(
@@ -1017,7 +1045,7 @@ class _Compteur extends StatelessWidget {
     child: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        _rond(Icone.moins, 'Retirer une $nom', onMoins),
+        _rond(Icone.moins, tr('Retirer une {0}', [nom]), onMoins),
         SizedBox(
           width: 38,
           child: Semantics(
@@ -1033,7 +1061,7 @@ class _Compteur extends StatelessWidget {
             ),
           ),
         ),
-        _rond(Icone.plus, 'Ajouter une $nom', onPlus),
+        _rond(Icone.plus, tr('Ajouter une {0}', [nom]), onPlus),
       ],
     ),
   );
@@ -1048,8 +1076,8 @@ class _Compteur extends StatelessWidget {
         width: 44,
         height: 44,
         alignment: Alignment.center,
-        decoration: const BoxDecoration(
-          color: Colors.white,
+        decoration: BoxDecoration(
+          color: C.carte,
           shape: BoxShape.circle,
           boxShadow: [
             BoxShadow(

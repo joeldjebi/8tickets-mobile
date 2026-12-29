@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
@@ -10,6 +9,7 @@ import 'briques.dart';
 import 'service.dart';
 import 'talon.dart';
 import 'theme.dart';
+import 'langue.dart';
 
 /// Référence rapportée par la page de retour du site ; rien si `u` n'est pas cette page.
 String? referenceDeRetour(Uri u, String jeton) {
@@ -185,9 +185,9 @@ class _PagePrestataireState extends State<PagePrestataire>
     if (!ouverte && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          backgroundColor: C.vin,
+          backgroundColor: C.bandeau,
           content: Text(
-            'Cette app de paiement n’est pas installée sur ce téléphone.',
+            tr('Cette app de paiement n’est pas installée sur ce téléphone.'),
             style: texte(14, couleur: Colors.white),
           ),
         ),
@@ -197,7 +197,7 @@ class _PagePrestataireState extends State<PagePrestataire>
 
   @override
   Widget build(BuildContext context) => AnnotatedRegion(
-    value: SystemUiOverlayStyle.dark,
+    value: C.barres,
     child: Scaffold(
       body: SafeArea(
         bottom: false,
@@ -211,12 +211,15 @@ class _PagePrestataireState extends State<PagePrestataire>
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Paiement avec ${widget.nom}', style: titre(18)),
+                        Text(
+                          tr('Paiement avec {0}', [widget.nom]),
+                          style: titre(18),
+                        ),
                         const SizedBox(height: 3),
                         if (_hote.isNotEmpty)
                           Row(
                             children: [
-                              const Dessin(
+                              Dessin(
                                 Icone.cadenas,
                                 taille: 14,
                                 couleur: C.doux,
@@ -237,14 +240,14 @@ class _PagePrestataireState extends State<PagePrestataire>
                     ),
                   ),
                   Appui(
-                    label: 'Fermer la page de paiement',
+                    label: tr('Fermer la page de paiement'),
                     creux: .9,
                     onTap: () => _fermer(null),
                     child: Container(
                       width: 44,
                       height: 44,
                       alignment: Alignment.center,
-                      decoration: const BoxDecoration(
+                      decoration: BoxDecoration(
                         color: C.poudre,
                         shape: BoxShape.circle,
                       ),
@@ -273,12 +276,14 @@ class _PagePrestataireState extends State<PagePrestataire>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Nous vérifions votre paiement',
+                        tr('Nous vérifions votre paiement'),
                         style: texte(15, gras: true),
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        'Si vous avez validé, ne payez pas une deuxième fois : votre billet s’affichera tout seul.',
+                        tr(
+                          'Si vous avez validé, ne payez pas une deuxième fois : votre billet s’affichera tout seul.',
+                        ),
                         style: texte(13.5, couleur: C.doux),
                       ),
                     ],
@@ -294,19 +299,21 @@ class _PagePrestataireState extends State<PagePrestataire>
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Text(
-                              'La page de paiement ne s’ouvre pas.',
+                              tr('La page de paiement ne s’ouvre pas.'),
                               textAlign: TextAlign.center,
                               style: titre(20),
                             ),
                             const SizedBox(height: 8),
                             Text(
-                              'Vérifiez votre connexion. Vos places restent gardées.',
+                              tr(
+                                'Vérifiez votre connexion. Vos places restent gardées.',
+                              ),
                               textAlign: TextAlign.center,
                               style: texte(15, couleur: C.doux),
                             ),
                             const SizedBox(height: 20),
                             Bouton(
-                              'Réessayer',
+                              tr('Réessayer'),
                               onTap: () {
                                 setState(() {
                                   _panne = false;

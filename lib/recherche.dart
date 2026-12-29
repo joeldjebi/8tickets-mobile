@@ -7,6 +7,7 @@ import 'fiche.dart';
 import 'service.dart';
 import 'sortie.dart';
 import 'theme.dart';
+import 'langue.dart';
 
 const _avec = 'àâäáãçéèêëîïíôöóõùûüúñ’', _sans = 'aaaaaceeeeiiioooouuuun ';
 
@@ -26,7 +27,7 @@ List<Evenement> chercher(List<Evenement> liste, String demande) {
     for (final e in liste)
       if (() {
         final t = simple(
-          '${e.nom} ${e.genre} ${e.lieu} ${e.commune} ${e.organisateur} ${dateLongue(e.jour)}',
+          '${e.nom} ${e.genre} ${tr(e.genre)} ${e.lieu} ${e.commune} ${e.organisateur} ${dateLongue(e.jour)}',
         );
         return mots.every(t.contains);
       }())
@@ -72,10 +73,10 @@ class _PageRechercheState extends State<PageRecherche> {
               child: Row(
                 children: [
                   Appui(
-                    label: 'Fermer la recherche',
+                    label: tr('Fermer la recherche'),
                     creux: .9,
                     onTap: () => Navigator.of(context).pop(),
-                    child: const SizedBox(
+                    child: SizedBox(
                       width: 46,
                       height: 46,
                       child: Center(
@@ -88,8 +89,8 @@ class _PageRechercheState extends State<PageRecherche> {
                     child: Champ(
                       controle: _mots,
                       focus: _focus,
-                      label: 'Rechercher une sortie',
-                      indice: 'Artiste, salle, commune…',
+                      label: tr('Rechercher une sortie'),
+                      indice: tr('Artiste, salle, commune…'),
                       clavier: TextInputType.text,
                       remplissage: const [],
                       change: (_) => setState(() {}),
@@ -104,10 +105,10 @@ class _PageRechercheState extends State<PageRecherche> {
                       padding: const EdgeInsets.fromLTRB(30, 60, 30, 0),
                       child: Column(
                         children: [
-                          Text('Aucune sortie trouvée', style: titre(22)),
+                          Text(tr('Aucune sortie trouvée'), style: titre(22)),
                           const SizedBox(height: 8),
                           Text(
-                            'Essayez un autre mot, une commune ou un mois.',
+                            tr('Essayez un autre mot, une commune ou un mois.'),
                             textAlign: TextAlign.center,
                             style: texte(15, couleur: C.doux),
                           ),

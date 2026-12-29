@@ -5,6 +5,7 @@ import UIKit
 @main
 @objc class AppDelegate: FlutterAppDelegate {
   private var ecran: Ecran?
+  private var liens: Liens?
 
   override func application(
     _ application: UIApplication,
@@ -14,8 +15,68 @@ import UIKit
     UNUserNotificationCenter.current().delegate = self as UNUserNotificationCenterDelegate
     GeneratedPluginRegistrant.register(with: self)
     if let r = registrar(forPlugin: "Ecran") { ecran = Ecran(r.messenger()) }
+    if let r = registrar(forPlugin: "Liens") { liens = Liens(r.messenger()) }
     if let r = registrar(forPlugin: "Cle") { Cle.brancher(r.messenger()) }
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  /// Une page d'événement du site a été touchée : elle s'ouvre ici.
+  override func application(
+    _ application: UIApplication, continue userActivity: NSUserActivity,
+    restorationHandler: @escaping ([UIUserActivityRestoring]?) -> Void
+  ) -> Bool {
+    if userActivity.activityType == NSUserActivityTypeBrowsingWeb,
+      let u = userActivity.webpageURL, u.path.hasPrefix("/evenement/")
+    {
+      liens?.arrive(u.absoluteString)
+      return true
+    }
+    return super.application(
+      application, continue: userActivity, restorationHandler: restorationHandler)
+  }
+}
+
+/// Partage du téléphone, et liens du site qui ouvrent l'app.
+private class Liens {
+  private let canal: FlutterMethodChannel
+  private var pret = false
+  private var attente: String?
+
+  init(_ messager: FlutterBinaryMessenger) {
+    canal = FlutterMethodChannel(name: "8tickets/liens", binaryMessenger: messager)
+    canal.setMethodCallHandler { [weak self] appel, rend in
+      guard let self else { return rend(FlutterMethodNotImplemented) }
+      switch appel.method {
+      case "depart":
+        // L'app écoute maintenant : on lui donne le lien qui l'a ouverte, une seule fois.
+        self.pret = true
+        rend(self.attente)
+        self.attente = nil
+      case "partager":
+        let mots = (appel.arguments as? [String: Any])?["texte"] as? String ?? ""
+        rend(self.partager(mots))
+      default:
+        rend(FlutterMethodNotImplemented)
+      }
+    }
+  }
+
+  func arrive(_ adresse: String) {
+    if pret { canal.invokeMethod("lien", arguments: adresse) } else { attente = adresse }
+  }
+
+  private func partager(_ mots: String) -> Bool {
+    let fenetre = UIApplication.shared.connectedScenes
+      .compactMap { $0 as? UIWindowScene }.flatMap { $0.windows }.first { $0.isKeyWindow }
+    guard var page = fenetre?.rootViewController else { return false }
+    while let dessus = page.presentedViewController { page = dessus }
+    let panneau = UIActivityViewController(activityItems: [mots], applicationActivities: nil)
+    // Sur iPad, le panneau doit savoir d'où il part.
+    panneau.popoverPresentationController?.sourceView = page.view
+    panneau.popoverPresentationController?.sourceRect = CGRect(
+      x: page.view.bounds.midX, y: page.view.bounds.maxY - 80, width: 1, height: 1)
+    page.present(panneau, animated: true)
+    return true
   }
 }
 

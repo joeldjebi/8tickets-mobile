@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'langue.dart';
 
 /// Une place d'une commande. Le QR code n'existe qu'une fois payée.
 class Siege {
@@ -6,6 +7,7 @@ class Siege {
     : id = j['id'] as String,
       categorie = j['category'] as String,
       prix = (j['priceXof'] as num?)?.toInt() ?? 0,
+      plein = ((j['fullXof'] ?? j['priceXof']) as num?)?.toInt() ?? 0,
       code = j['code'] as String?,
       qr = j['qr'] as String?,
       ref = j['ref'] as String?,
@@ -14,6 +16,9 @@ class Siege {
       entree = DateTime.tryParse(j['usedAt'] as String? ?? '')?.toUtc();
   final String id, categorie;
   final int prix;
+
+  /// Prix sans la remise du code promo.
+  final int plein;
   final String? code, qr;
 
   /// Référence d'un billet renforcé : le téléphone la signe.
@@ -36,11 +41,13 @@ class Siege {
   /// Titre et valeur, comme sur le billet : « Bloc B », « rang 3 · siège 4 ».
   (String, String) get ou {
     final n = _numerote.firstMatch(id);
-    if (n != null) return ('Bloc ${n[1]}', 'rang ${n[2]} · siège ${n[3]}');
+    if (n != null) {
+      return (tr('Bloc {0}', [n[1]]), tr('rang {0} · siège {1}', [n[2], n[3]]));
+    }
     final zone = id.split('/').first;
     return zone.startsWith('Libre ')
-        ? ('Catégorie', 'Placement libre')
-        : (zone, 'Debout');
+        ? (tr('Catégorie'), tr('Placement libre'))
+        : (zone, tr('Debout'));
   }
 
   /// Numéro court à lire au téléphone ou à l'accueil.
@@ -77,7 +84,8 @@ class Lot {
   int get nombre => sieges.length;
   String get categorie => sieges.first.categorie;
   int get prix => sieges.first.prix;
-  int get total => sieges.fold(0, (n, s) => n + s.prix);
+  int get plein => sieges.first.plein;
+  int get total => sieges.fold(0, (n, s) => n + s.plein);
 
   /// « Bloc I, rang 5, sièges 7 et 8 », une ligne par rang.
   String get ou {
@@ -87,20 +95,23 @@ class Lot {
       final (zone, place) = s.ou;
       n == null
           ? rangs.putIfAbsent(
-              place == 'Debout' ? '$zone, debout' : place,
+              place == tr('Debout') ? tr('{0}, debout', [zone]) : place,
               () => [],
             )
           : rangs
-                .putIfAbsent('Bloc ${n[1]}, rang ${n[2]}', () => [])
+                .putIfAbsent(tr('Bloc {0}, rang {1}', [n[1], n[2]]), () => [])
                 .add(n[3]!);
     }
     return [
       for (final MapEntry(key: rang, value: l) in rangs.entries)
         switch (l..sort((a, b) => int.parse(a) - int.parse(b))) {
           [] => rang,
-          [final un] => '$rang, siège $un',
-          [...final debut, final fin] =>
-            '$rang, sièges ${debut.join(', ')} et $fin',
+          [final un] => tr('{0}, siège {1}', [rang, un]),
+          [...final debut, final fin] => tr('{0}, sièges {1} et {2}', [
+            rang,
+            debut.join(', '),
+            fin,
+          ]),
         },
     ].join('\n');
   }
@@ -113,7 +124,15 @@ class Commande {
       statut = json['status'] as String,
       frais = (json['feeXof'] as num).toInt(),
       total = (json['totalXof'] as num).toInt(),
+      annulation = json['cancelled'] as String?,
+      rendu = (json['refund'] as Map?)?['done'] == true,
+      aRendre =
+          ((json['refund'] as Map?)?['amountXof'] as num?)?.toInt() ??
+          (json['totalXof'] as num).toInt(),
       echec = json['failed'] == true,
+      promo = json['promo'] as String?,
+      remise = (json['discountXof'] as num?)?.toInt() ?? 0,
+      aDesCodes = json['promos'] == true,
       emailExige = json['emailRequired'] == true,
       renforce = json['secured'] == true,
       apparition = DateTime.tryParse(
@@ -136,7 +155,21 @@ class Commande {
   /// pending, paid, expired, cancelled ou refund (payée trop tard, à rembourser).
   final String statut;
   final int frais, total;
+
+  /// Pourquoi l'événement est annulé ; vide, il a lieu.
+  final String? annulation;
+
+  /// Le remboursement est parti, et son montant.
+  final bool rendu;
+  final int aRendre;
   final bool echec;
+
+  /// Code promo appliqué, et ce qu'il enlève.
+  final String? promo;
+  final int remise;
+
+  /// L'événement a des codes promo : on propose d'en écrire un.
+  final bool aDesCodes;
 
   /// Le super admin demande l'e-mail pour cet achat.
   final bool emailExige;
@@ -154,9 +187,9 @@ class Commande {
 
   /// Du plus cher au moins cher.
   List<Lot> get lots {
-    final l = <(String, int), List<Siege>>{};
+    final l = <(String, int, int), List<Siege>>{};
     for (final s in sieges) {
-      l.putIfAbsent((s.categorie, s.prix), () => []).add(s);
+      l.putIfAbsent((s.categorie, s.prix, s.plein), () => []).add(s);
     }
     return [for (final x in l.values) Lot(x)]
       ..sort((a, b) => b.prix.compareTo(a.prix));
@@ -193,6 +226,10 @@ class Commande {
   }
 
   bool get aRembourser => statut == 'refund';
+
+  /// Billets payés d'un événement qui n'aura pas lieu.
+  bool get annulee =>
+      annulation != null && (aRembourser || statut == 'cancelled');
   Duration get reste {
     final d = fin.difference(DateTime.now());
     return d.isNegative ? Duration.zero : d;
@@ -206,7 +243,7 @@ class Commande {
 class Moyen {
   Moyen.lire(Map<String, dynamic> j)
     : code = j['code'] as String,
-      nom = j['name'] as String,
+      nom = trSite(j['name'] as String),
       prestataire = j['provider'] as String,
       essai = j['test'] == true,
       libelle = j['showLabel'] != false;

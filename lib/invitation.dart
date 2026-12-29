@@ -7,6 +7,7 @@ import 'briques.dart';
 import 'ecran.dart';
 import 'service.dart';
 import 'theme.dart';
+import 'langue.dart';
 
 /// Invite à accepter les notifications à l'arrivée dans l'app, puis tous les trois jours
 /// tant que le téléphone les refuse.
@@ -60,7 +61,7 @@ class Invitation {
         // La première fois, Apple veut que la question du téléphone suive toujours.
         isDismissible: dejaVue,
         enableDrag: dejaVue,
-        backgroundColor: Colors.white,
+        backgroundColor: C.carte,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
         ),
@@ -102,7 +103,7 @@ class _Feuille extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Dessin(icone, taille: 24, couleur: C.rouge),
+          Dessin(icone, taille: 24, couleur: C.accent),
           const SizedBox(width: 14),
           Expanded(
             child: Column(
@@ -127,27 +128,27 @@ class _Feuille extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Activez les notifications', style: titre(26)),
+          Text(tr('Activez les notifications'), style: titre(26)),
           const SizedBox(height: 20),
           ligne(
             Icone.billet,
-            'Vos billets',
-            'Billet prêt, QR code arrivé, date ou lieu changés.',
+            tr('Vos billets'),
+            tr('Billet prêt, QR code arrivé, date ou lieu changés.'),
           ),
           ligne(
             Icone.cloche,
-            'Les nouvelles sorties et les offres',
-            'Vous pouvez les couper dans « Mes billets ».',
+            tr('Les nouvelles sorties et les offres'),
+            tr('Vous pouvez les couper dans « Mes billets ».'),
           ),
           const SizedBox(height: 6),
           Bouton(
-            reglages ? 'Ouvrir les réglages' : 'Continuer',
+            reglages ? tr('Ouvrir les réglages') : tr('Continuer'),
             onTap: () => Navigator.of(context).pop(true),
           ),
           if (reglages) ...[
             const SizedBox(height: 10),
             Bouton(
-              'Plus tard',
+              tr('Plus tard'),
               clair: true,
               onTap: () => Navigator.of(context).pop(false),
             ),

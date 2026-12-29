@@ -14,6 +14,7 @@ import 'recherche.dart';
 import 'service.dart';
 import 'sortie.dart';
 import 'theme.dart';
+import 'langue.dart';
 
 /// Le calendrier mène la danse : le ruban suit la liste, et la liste suit le ruban.
 class PageAgenda extends StatefulWidget {
@@ -210,7 +211,7 @@ class PageAgendaState extends State<PageAgenda> with WidgetsBindingObserver {
         );
     if (vise == null) return;
     if (vise.jour != jour) {
-      dire(context, 'Rien ce jour-là. Voici la prochaine sortie.');
+      dire(context, tr('Rien ce jour-là. Voici la prochaine sortie.'));
     }
     final i = _ordre.indexOf(vise), y = _haut(i);
     _choisir(i);
@@ -253,8 +254,8 @@ class PageAgendaState extends State<PageAgenda> with WidgetsBindingObserver {
     return SafeArea(
       bottom: false,
       child: RefreshIndicator(
-        color: C.rouge,
-        backgroundColor: Colors.white,
+        color: C.accent,
+        backgroundColor: C.carte,
         onRefresh: _charger,
         child: NotificationListener<ScrollNotification>(
           onNotification: _suivre,
@@ -280,19 +281,19 @@ class PageAgendaState extends State<PageAgenda> with WidgetsBindingObserver {
                 SliverFillRemaining(
                   hasScrollBody: false,
                   child: _Message(
-                    titre: 'Pas de connexion',
-                    texte: 'Vérifiez votre réseau, puis réessayez.',
-                    bouton: Bouton('Réessayer', onTap: _charger),
+                    titre: tr('Pas de connexion'),
+                    texte: tr('Vérifiez votre réseau, puis réessayez.'),
+                    bouton: Bouton(tr('Réessayer'), onTap: _charger),
                   ),
                 )
               else if (a == null)
                 const SliverToBoxAdapter(child: _Attente())
               else if (!plein)
-                const SliverFillRemaining(
+                SliverFillRemaining(
                   hasScrollBody: false,
                   child: _Message(
-                    titre: 'Rien de prévu pour l’instant',
-                    texte: 'Les prochaines sorties arriveront ici.',
+                    titre: tr('Rien de prévu pour l’instant'),
+                    texte: tr('Les prochaines sorties arriveront ici.'),
                   ),
                 )
               else
@@ -316,18 +317,20 @@ class PageAgendaState extends State<PageAgenda> with WidgetsBindingObserver {
             Image.asset(
               'assets/marque/logo.png',
               height: 34,
+              // Rouge sur blanc, ou tout blanc sur fond sombre.
+              color: C.sombre ? Colors.white : null,
               semanticLabel: '8Tickets',
             ),
             if (plein)
               Appui(
-                label: 'Rechercher',
+                label: tr('Rechercher'),
                 creux: .9,
                 onTap: _chercher,
                 child: Container(
                   width: 44,
                   height: 44,
                   alignment: Alignment.center,
-                  decoration: const BoxDecoration(
+                  decoration: BoxDecoration(
                     color: C.poudre,
                     shape: BoxShape.circle,
                   ),
@@ -343,7 +346,7 @@ class PageAgendaState extends State<PageAgenda> with WidgetsBindingObserver {
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
         child: Montee(
           child: Text(
-            'Que faire ces\nprochains jours ?',
+            tr('Que faire ces\nprochains jours ?'),
             style: titre(29, hauteur: .98),
           ),
         ),
@@ -358,7 +361,7 @@ class PageAgendaState extends State<PageAgenda> with WidgetsBindingObserver {
       children: [
         for (final f in [null, ..._filtres])
           _Pastille(
-            f?.nom ?? 'Tout',
+            f?.nom ?? tr('Tout'),
             coeur: f?.coeur ?? false,
             choisie: f?.nom == _filtre,
             onTap: () => _filtrer(f?.nom),
@@ -386,7 +389,7 @@ class PageAgendaState extends State<PageAgenda> with WidgetsBindingObserver {
               borderRadius: BorderRadius.circular(14),
             ),
             child: Text(
-              'Sans connexion : voici la liste de votre dernière visite.',
+              tr('Sans connexion : voici la liste de votre dernière visite.'),
               style: texte(13.5),
             ),
           ),
@@ -446,7 +449,7 @@ class _Pastille extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final encre = choisie ? Colors.white : C.vin;
+    final encre = choisie ? C.surChoix : C.vin;
     return Appui(
       choisi: choisie,
       creux: .93,
@@ -459,7 +462,7 @@ class _Pastille extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 15),
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: choisie ? C.vin : C.poudre,
+            color: choisie ? C.choix : C.poudre,
             borderRadius: BorderRadius.circular(99),
           ),
           child: Row(
@@ -469,7 +472,7 @@ class _Pastille extends StatelessWidget {
                 Dessin(
                   Icone.coeur,
                   taille: 16,
-                  couleur: choisie ? Colors.white : C.rouge,
+                  couleur: choisie ? C.surChoix : C.accent,
                   plein: true,
                 ),
                 const SizedBox(width: 7),
@@ -498,7 +501,7 @@ class _RubanColle extends SliverPersistentHeaderDelegate {
       AnimatedContainer(
         duration: const Duration(milliseconds: 200),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: C.fond,
           boxShadow: [
             BoxShadow(
               color: dessus ? const Color(0x1F2A060C) : const Color(0x002A060C),
@@ -614,7 +617,7 @@ class Ruban extends StatelessWidget {
                         textScaler: TextScaler.noScaling,
                         style: titre(
                           13,
-                          couleur: C.rouge,
+                          couleur: C.accent,
                           hauteur: 1,
                         ).copyWith(letterSpacing: 1),
                       ),
@@ -623,8 +626,9 @@ class Ruban extends StatelessWidget {
                 ),
               if (m.vides > 0)
                 Appui(
-                  label:
-                      'Rien pendant ${m.vides} ${m.vides > 1 ? 'jours' : 'jour'}, sortie suivante',
+                  label: m.vides > 1
+                      ? tr('Rien pendant {0} jours, sortie suivante', [m.vides])
+                      : tr('Rien pendant 1 jour, sortie suivante'),
                   onTap: toucher == null ? null : () => toucher!(m.jour),
                   child: CustomPaint(
                     size: Size(m.vides * _trait, double.infinity),
@@ -663,7 +667,7 @@ class _Traits extends CustomPainter {
         Offset(x, s.height / 2 - h),
         Offset(x, s.height / 2 + h),
         Paint()
-          ..color = fete ? C.rose : const Color(0x332A060C)
+          ..color = fete ? C.rose : C.voile(0x33)
           ..strokeWidth = 2
           ..strokeCap = StrokeCap.round,
       );
@@ -693,7 +697,7 @@ class _Jour extends StatelessWidget {
     final couleur = choisi
         ? Colors.white
         : aujourdhui
-        ? C.rouge
+        ? C.accent
         : C.vin;
     Widget point(Color c) => Container(
       width: 7,
@@ -706,7 +710,7 @@ class _Jour extends StatelessWidget {
     );
     return Appui(
       label: [
-        if (aujourdhui) 'Aujourd’hui',
+        if (aujourdhui) tr('Aujourd’hui'),
         dateLongue(jour),
         for (final e in sorties) e.nom,
       ].join(', '),
@@ -729,7 +733,7 @@ class _Jour extends StatelessWidget {
                 : const Color(0x00FCE8EB),
             borderRadius: BorderRadius.circular(16),
             border: aujourdhui && !choisi
-                ? Border.all(color: C.rouge, width: 1.5)
+                ? Border.all(color: C.accent, width: 1.5)
                 : null,
             boxShadow: [
               BoxShadow(
@@ -745,7 +749,7 @@ class _Jour extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Text(
-                aujourdhui ? 'AUJ.' : jourLettre(jour).toUpperCase(),
+                aujourdhui ? tr('AUJ.') : jourLettre(jour).toUpperCase(),
                 textScaler: TextScaler.noScaling,
                 style: texte(11, couleur: couleur, gras: true, hauteur: 1.25),
               ),
@@ -815,7 +819,7 @@ class _Attente extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Semantics(
-    label: 'Chargement des sorties',
+    label: tr('Chargement des sorties'),
     child: Boucle(
       secondes: 1,
       dessine: (k, enfant) => Opacity(opacity: .45 + .55 * k, child: enfant),
@@ -875,4 +879,5 @@ class _Message extends StatelessWidget {
   );
 }
 
-final _titre = titre(22), _texte = texte(15, couleur: C.doux);
+TextStyle get _titre => titre(22);
+TextStyle get _texte => texte(15, couleur: C.doux);

@@ -10,6 +10,7 @@ import 'evenement.dart';
 import 'service.dart';
 import 'teintes.dart';
 import 'theme.dart';
+import 'langue.dart';
 
 /// Icônes au trait de la maquette, dans un carré de 24.
 enum Icone {
@@ -53,7 +54,13 @@ enum Icone {
   cloche(
     '<path d="M6 10a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4S6 15 6 10Z"/><path d="M10 20a2.2 2.2 0 0 0 4 0"/>',
   ),
+  etoile(
+    '<path d="M12 3l2.8 5.8 6.3.9-4.6 4.4 1.1 6.3-5.6-3-5.6 3 1.1-6.3L2.9 9.7l6.3-.9Z"/>',
+  ),
   coche('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
+  partage(
+    '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.6l6.8-4M8.6 13.4l6.8 4"/>',
+  ),
   horsLigne(
     '<path d="M2 8.5a15 15 0 0 1 20 0M5 12a10 10 0 0 1 14 0M8.5 15.5a5 5 0 0 1 7 0"/><path d="M3 3l18 18"/>',
   );
@@ -67,21 +74,23 @@ class Dessin extends StatelessWidget {
     this.icone, {
     super.key,
     this.taille = 22,
-    this.couleur = C.rouge,
+    this.couleur,
     this.trait = 1.9,
     this.plein = false,
   });
   final Icone icone;
   final bool plein;
   final double taille, trait;
-  final Color couleur;
+
+  /// Rouge sans précision.
+  final Color? couleur;
 
   @override
   Widget build(BuildContext context) => SvgPicture.string(
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="${plein ? '#000' : 'none'}" stroke="#000" stroke-width="$trait" stroke-linecap="round" stroke-linejoin="round">${icone.trace}</svg>',
     width: taille,
     height: taille,
-    colorFilter: ColorFilter.mode(couleur, BlendMode.srcIn),
+    colorFilter: ColorFilter.mode(couleur ?? C.accent, BlendMode.srcIn),
   );
 }
 
@@ -151,9 +160,10 @@ class LiensLegaux extends StatelessWidget {
   Widget build(BuildContext context) => Wrap(
     alignment: WrapAlignment.center,
     children: [
-      for (final (mot, page) in const [
-        if (conditionsEnLigne) ('Conditions de vente', 'conditions-de-vente'),
-        ('Données personnelles', 'confidentialite'),
+      for (final (mot, page) in [
+        if (conditionsEnLigne)
+          (tr('Conditions de vente'), 'conditions-de-vente'),
+        (tr('Données personnelles'), 'confidentialite'),
       ])
         Appui(
           onTap: () => unawaited(
@@ -196,7 +206,7 @@ class Bouton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final couleur = onTap == null
-        ? const Color(0x992A060C)
+        ? C.voile(0x99)
         : clair
         ? C.vin
         : Colors.white;
@@ -208,14 +218,12 @@ class Bouton extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
         decoration: BoxDecoration(
           color: clair
-              ? Colors.white
+              ? C.carte
               : onTap == null
-              ? const Color(0xFFE6DDDE)
+              ? C.eteint
               : C.rouge,
           borderRadius: BorderRadius.circular(18),
-          border: clair
-              ? Border.all(color: const Color(0x222A060C), width: 1.5)
-              : null,
+          border: clair ? Border.all(color: C.voile(0x22), width: 1.5) : null,
           boxShadow: onTap == null || clair
               ? null
               : const [
@@ -375,7 +383,7 @@ class Affiche extends StatelessWidget {
           ),
           fit: BoxFit.cover,
           filterQuality: FilterQuality.medium,
-          semanticLabel: 'Affiche de ${e.nom}',
+          semanticLabel: tr('Affiche de {0}', [e.nom]),
           frameBuilder: (context, image, n, direct) => direct || calme(context)
               ? image
               : AnimatedOpacity(
@@ -477,20 +485,20 @@ class Champ extends StatelessWidget {
             onSubmitted: (_) => valider?.call(),
             // Laisse voir le message et le bouton au-dessus du clavier.
             scrollPadding: const EdgeInsets.all(110),
-            cursorColor: C.rouge,
+            cursorColor: C.accent,
             style: texte(17, gras: true),
             decoration: InputDecoration(
               counterText: '',
               hintText: indice,
-              hintStyle: texte(17, couleur: const Color(0x8076454D)),
+              hintStyle: texte(17, couleur: C.doux.withValues(alpha: .5)),
               filled: true,
               fillColor: C.poudre,
               contentPadding: const EdgeInsets.symmetric(
                 horizontal: 16,
                 vertical: 18,
               ),
-              enabledBorder: bord(faux ? C.rouge : Colors.transparent),
-              focusedBorder: bord(faux ? C.rouge : C.vin),
+              enabledBorder: bord(faux ? C.accent : Colors.transparent),
+              focusedBorder: bord(faux ? C.accent : C.vin),
             ),
           ),
         ),
@@ -501,7 +509,7 @@ class Champ extends StatelessWidget {
               liveRegion: faux,
               child: Text(
                 faux ? erreur : aide,
-                style: texte(13, gras: faux, couleur: faux ? C.rouge : C.doux),
+                style: texte(13, gras: faux, couleur: faux ? C.accent : C.doux),
               ),
             ),
           ),

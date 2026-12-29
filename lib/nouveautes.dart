@@ -8,6 +8,7 @@ import 'push.dart';
 import 'service.dart';
 import 'sortie.dart' show dire;
 import 'theme.dart';
+import 'langue.dart';
 
 /// « Recevoir les nouveautés » : éteint au départ, rallumé ou éteint au même endroit.
 /// Le site ne connaît ce téléphone que si son propriétaire l'a demandé.
@@ -89,7 +90,7 @@ class ChoixNouveautes extends StatelessWidget {
     if (!oui && context.mounted) {
       dire(
         context,
-        'Autorisez les notifications dans les réglages du téléphone.',
+        tr('Autorisez les notifications dans les réglages du téléphone.'),
       );
     }
   }
@@ -113,11 +114,11 @@ class ChoixNouveautes extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Recevoir les nouveautés',
+                        tr('Recevoir les nouveautés'),
                         style: texte(14.5, gras: true),
                       ),
                       Text(
-                        'Nouvelles sorties et offres.',
+                        tr('Nouvelles sorties et offres.'),
                         style: texte(12.5, couleur: C.doux),
                       ),
                     ],

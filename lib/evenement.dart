@@ -1,6 +1,7 @@
 import 'package:intl/intl.dart';
 
 import 'salle.dart';
+import 'langue.dart';
 
 class Categorie {
   const Categorie(this.nom, this.prix, this.couleur);
@@ -34,6 +35,7 @@ class Evenement {
       _plan = j['plan'] as Map<String, dynamic>? ?? const {},
       _zones = j['zones'] as Map<String, dynamic>? ?? const {},
       _ouverte = j['salesOpen'] as bool? ?? true,
+      annulation = j['cancelled'] as String?,
       ouverture = _date(j['salesOpenAt']),
       publie = _date(j['publishedAt']),
       aLaUne = j['featured'] == true,
@@ -66,6 +68,9 @@ class Evenement {
   final DateTime? ouverture;
   final DateTime? publie;
 
+  /// Pourquoi il est annulé ; vide, il a lieu.
+  final String? annulation;
+
   /// Choisi par le super admin pour la tête de l'agenda.
   final bool aLaUne;
   final Stock stock;
@@ -76,16 +81,16 @@ class Evenement {
 
   /// La seule chose à savoir d'un coup d'œil, ou rien.
   String? get etiquette {
-    if (stock == Stock.none) return 'Complet';
+    if (stock == Stock.none) return tr('Complet');
     if (!venteOuverte) {
       return ouverture == null
-          ? 'Vente fermée'
-          : 'Vente le ${ouverture!.day} ${mois(ouverture!)}';
+          ? tr('Vente fermée')
+          : tr('Vente le {0} {1}', [ouverture!.day, mois(ouverture!)]);
     }
-    if (stock == Stock.few) return 'Bientôt complet';
+    if (stock == Stock.few) return tr('Bientôt complet');
     final p = publie;
     return p != null && DateTime.now().difference(p).inDays < 7
-        ? 'Nouveau'
+        ? tr('Nouveau')
         : null;
   }
 
@@ -117,10 +122,11 @@ class Evenement {
 }
 
 String francs(int n) =>
-    '${NumberFormat.decimalPattern('fr').format(n).replaceAll(RegExp(r'\s'), '\u00a0')}\u00a0F';
+    '${NumberFormat.decimalPattern(langue).format(n).replaceAll(RegExp(r'\s'), '\u00a0')}\u00a0F';
 String heure(DateTime d) =>
-    '${d.hour}\u00a0h\u00a0${d.minute.toString().padLeft(2, '0')}';
-String _ecrire(String modele, DateTime d) => DateFormat(modele, 'fr').format(d);
+    '${d.hour}${enAnglais ? ':' : '\u00a0h\u00a0'}${d.minute.toString().padLeft(2, '0')}';
+String _ecrire(String modele, DateTime d) =>
+    DateFormat(modele, langue).format(d);
 String mois(DateTime d) => _ecrire('MMM', d);
 String moisEntier(DateTime d) => _ecrire('MMMM', d);
 String jourCourt(DateTime d) => _ecrire('EEE', d);

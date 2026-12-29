@@ -7,6 +7,7 @@ import 'evenement.dart';
 import 'favoris.dart';
 import 'scene.dart';
 import 'theme.dart';
+import 'langue.dart';
 
 /// Petit message en bas de l'écran.
 void dire(BuildContext context, String mots) => ScaffoldMessenger.of(context)
@@ -14,7 +15,7 @@ void dire(BuildContext context, String mots) => ScaffoldMessenger.of(context)
   ..showSnackBar(
     SnackBar(
       behavior: SnackBarBehavior.floating,
-      backgroundColor: C.vin,
+      backgroundColor: C.bandeau,
       shape: const StadiumBorder(),
       duration: const Duration(milliseconds: 2600),
       content: Text(
@@ -44,12 +45,12 @@ class Coeur extends StatelessWidget {
     dire(
       context,
       !oui
-          ? 'Gardé. Pour être prévenu, autorisez les notifications.'
+          ? tr('Gardé. Pour être prévenu, autorisez les notifications.')
           : !e.venteOuverte && e.ouverture != null
-          ? 'Gardé. Rappel à l’ouverture de la vente.'
+          ? tr('Gardé. Rappel à l’ouverture de la vente.')
           : veille(e).isAfter(DateTime.now())
-          ? 'Gardé. Rappel la veille à $heureVeille h.'
-          : 'Gardé dans vos favoris.',
+          ? tr('Gardé. Rappel la veille à {0} h.', [heureVeille])
+          : tr('Gardé dans vos favoris.'),
     );
   }
 
@@ -60,8 +61,8 @@ class Coeur extends StatelessWidget {
       final oui = favoris.contient(evenement);
       return Appui(
         label: oui
-            ? 'Retirer ${evenement.nom} des favoris'
-            : 'Garder ${evenement.nom}',
+            ? tr('Retirer {0} des favoris', [evenement.nom])
+            : tr('Garder {0}', [evenement.nom]),
         choisi: oui,
         creux: .8,
         onTap: () => unawaited(_toucher(context)),
@@ -69,8 +70,8 @@ class Coeur extends StatelessWidget {
           width: taille,
           height: taille,
           alignment: Alignment.center,
-          decoration: const BoxDecoration(
-            color: Colors.white,
+          decoration: BoxDecoration(
+            color: C.carte,
             shape: BoxShape.circle,
             boxShadow: [
               BoxShadow(
@@ -89,7 +90,7 @@ class Coeur extends StatelessWidget {
             child: Dessin(
               Icone.coeur,
               taille: taille * .5,
-              couleur: oui ? C.rouge : C.vin,
+              couleur: oui ? C.accent : C.vin,
               plein: oui,
             ),
           ),
@@ -109,11 +110,11 @@ class Etiquette extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (fond, encre) = switch (mots) {
-      'Bientôt complet' => (C.rouge, Colors.white),
-      'Nouveau' => (Colors.white, C.rouge),
-      _ => (const Color(0xE61C0408), Colors.white),
-    };
+    final (fond, encre) = mots == tr('Bientôt complet')
+        ? (C.rouge, Colors.white)
+        : mots == tr('Nouveau')
+        ? (Colors.white, C.rouge)
+        : (const Color(0xE61C0408), Colors.white);
     return Container(
       width: pleine ? double.infinity : null,
       height: 28,
@@ -173,7 +174,7 @@ class CarteSortie extends StatelessWidget {
         Appui(
           label: [
             e.nom,
-            '${dateLongue(e.jour)} à ${heure(e.debut)}',
+            tr('{0} à {1}', [dateLongue(e.jour), heure(e.debut)]),
             e.lieu,
             ?mots,
           ].join(', '),
@@ -181,10 +182,10 @@ class CarteSortie extends StatelessWidget {
           child: Container(
             clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: C.carte,
               borderRadius: BorderRadius.circular(22),
-              boxShadow: const [
-                BoxShadow(color: Color(0x1A2A060C), spreadRadius: 1),
+              boxShadow: [
+                BoxShadow(color: C.voile(0x1A), spreadRadius: 1),
                 BoxShadow(
                   color: Color(0x142A060C),
                   blurRadius: 26,
@@ -233,7 +234,7 @@ class CarteSortie extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            '${date ? dateCourte(e.jour) : e.genre} · ${heure(e.debut)}',
+                            '${date ? dateCourte(e.jour) : tr(e.genre)} · ${heure(e.debut)}',
                             style: texte(12, couleur: C.doux, gras: true),
                           ),
                           const SizedBox(height: 3),
@@ -297,9 +298,9 @@ class CarteUne extends StatelessWidget {
       children: [
         Appui(
           label: [
-            'À la une',
+            tr('À la une'),
             e.nom,
-            '${dateLongue(e.jour)} à ${heure(e.debut)}',
+            tr('{0} à {1}', [dateLongue(e.jour), heure(e.debut)]),
             e.lieu,
             ?mots,
           ].join(', '),
@@ -395,7 +396,7 @@ class CarteUne extends StatelessWidget {
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
                                         Text(
-                                          'Découvrir',
+                                          tr('Découvrir'),
                                           style: titre(
                                             15.5,
                                             couleur: Colors.white,
@@ -436,7 +437,7 @@ class CarteUne extends StatelessWidget {
                           child: Center(
                             widthFactor: 1,
                             child: Text(
-                              'À la une',
+                              tr('À la une'),
                               textScaler: TextScaler.noScaling,
                               style: texte(
                                 12,
@@ -477,10 +478,10 @@ class PrixDes extends StatelessWidget {
   Widget build(BuildContext context) {
     final encre = clair ? Colors.white : C.vin, n = evenement.prixMin;
     final gros = titre(clair ? 20 : 16, couleur: encre);
-    if (n == 0) return Text('Gratuit', style: gros);
+    if (n == 0) return Text(tr('Gratuit'), style: gros);
     return Text.rich(
       TextSpan(
-        text: 'dès ',
+        text: tr('dès '),
         style: texte(13, couleur: clair ? const Color(0xCCFFFFFF) : C.doux),
         children: [TextSpan(text: francs(n), style: gros)],
       ),
@@ -512,7 +513,7 @@ class BlocDate extends StatelessWidget {
           maxLines: 1,
           style: texte(
             13,
-            couleur: c ?? C.rouge,
+            couleur: c ?? C.accent,
             gras: true,
             hauteur: 1.2,
             espace: .8,

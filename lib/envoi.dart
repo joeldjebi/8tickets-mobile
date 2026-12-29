@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'briques.dart';
 import 'service.dart';
 import 'theme.dart';
+import 'langue.dart';
 
 /// Une feuille avec un seul champ : l'e-mail d'un ami, ou un code reçu.
 /// Elle se ferme quand `suite` réussit ; un refus du site s'affiche sous le champ.
@@ -19,7 +20,7 @@ Future<void> demander(
   context: context,
   isScrollControlled: true,
   useSafeArea: true,
-  backgroundColor: Colors.white,
+  backgroundColor: C.carte,
   shape: const RoundedRectangleBorder(
     borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
   ),
@@ -58,10 +59,10 @@ class _FeuilleState extends State<_Feuille> {
     if (_occupe) return;
     final v = _champ.text.trim();
     var erreur = widget.chiffres
-        ? (v.length < 6 ? 'Entrez les 6 chiffres du code.' : '')
+        ? (v.length < 6 ? tr('Entrez les 6 chiffres du code.') : '')
         : emailValide(v)
         ? ''
-        : 'Cette adresse n’est pas complète.';
+        : tr('Cette adresse n’est pas complète.');
     if (erreur.isEmpty) {
       setState(() {
         _occupe = true;
@@ -74,7 +75,7 @@ class _FeuilleState extends State<_Feuille> {
       } on Refus catch (r) {
         erreur = r.message;
       } catch (_) {
-        erreur = 'Pas de connexion. Réessayez dans un instant.';
+        erreur = tr('Pas de connexion. Réessayez dans un instant.');
       }
     }
     if (!mounted) return;
@@ -131,7 +132,7 @@ class _FeuilleState extends State<_Feuille> {
                 : null,
             decoration: InputDecoration(
               contentPadding: const EdgeInsets.all(17),
-              enabledBorder: bord(const Color(0x222A060C)),
+              enabledBorder: bord(C.voile(0x22)),
               focusedBorder: bord(C.vin),
             ),
             onChanged: (_) {
@@ -146,7 +147,7 @@ class _FeuilleState extends State<_Feuille> {
                 liveRegion: true,
                 child: Text(
                   _erreur,
-                  style: texte(13.5, gras: true, couleur: C.rouge),
+                  style: texte(13.5, gras: true, couleur: C.accent),
                 ),
               ),
             ),

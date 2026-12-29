@@ -1,0 +1,516 @@
+/// L'anglais de l'app. À gauche, le texte français exact du code ou du site.
+/// Un texte absent d'ici reste en français ; `flutter test test/langue_test.dart`
+/// donne la liste de ce qui manque.
+const anglais = <String, String>{
+  // Accueil et « Mes billets »
+  'Agenda': 'What’s on',
+  'Mes billets': 'My tickets',
+  'Vous êtes entré. Bonne soirée !': 'You’re in. Enjoy the show!',
+  'Aucune sortie à venir.': 'Nothing coming up.',
+  '1 place prête pour l’entrée. Elle marche sans connexion.':
+      '1 ticket ready for the door. It works offline.',
+  '{0} places prêtes pour l’entrée. Elles marchent sans connexion.':
+      '{0} tickets ready for the door. They work offline.',
+  'Déjà passées': 'Past events',
+  'Retrouver un autre billet': 'Find another ticket',
+  'Paiement arrivé trop tard : nous allons vous rembourser.':
+      'Your payment arrived too late: we will refund you.',
+  'à rembourser': 'to refund',
+  'remboursé': 'refunded',
+  'Annulé': 'Cancelled',
+  'Événement annulé.': 'Event cancelled.',
+  'Événement annulé': 'Event cancelled',
+  'Cet événement est annulé.': 'This event is cancelled.',
+  'Nous vous avons remboursé {0}.': 'We have refunded you {0}.',
+  'Nous vous remboursons {0}. Suivez-le dans « Mes billets ».':
+      'We will refund you {0}. Follow it in “My tickets”.',
+  'Envoyé': 'Sent',
+  'Entré': 'Used',
+  'places': 'seats',
+  'place': 'seat',
+  'Pas encore de billet': 'No tickets yet',
+  'Vos places achetées apparaîtront ici.':
+      'The tickets you buy will appear here.',
+  'Voir l’agenda': 'See what’s on',
+  'Retrouver mes billets': 'Find my tickets',
+
+  // Apparence et langue
+  'Automatique': 'Automatic',
+  'Clair': 'Light',
+  'Sombre': 'Dark',
+  'Apparence et langue': 'Appearance and language',
+  'Apparence': 'Appearance',
+  'Langue': 'Language',
+  'Automatique suit votre téléphone. Les textes des organisateurs restent dans leur langue.':
+      'Automatic follows your phone. Text written by organisers stays in their language.',
+
+  // Agenda
+  'Rien ce jour-là. Voici la prochaine sortie.':
+      'Nothing that day. Here is the next event.',
+  'Pas de connexion': 'No connection',
+  'Vérifiez votre réseau, puis réessayez.': 'Check your network and try again.',
+  'Réessayer': 'Try again',
+  'Rien de prévu pour l’instant': 'Nothing planned for now',
+  'Les prochaines sorties arriveront ici.': 'Upcoming events will appear here.',
+  'Rechercher': 'Search',
+  'Que faire ces\nprochains jours ?': 'What’s on in\nthe coming days?',
+  'Tout': 'All',
+  'Sans connexion : voici la liste de votre dernière visite.':
+      'Offline: this is the list from your last visit.',
+  'Rien pendant {0} jours, sortie suivante':
+      'Nothing for {0} days, go to next event',
+  'Rien pendant 1 jour, sortie suivante': 'Nothing for 1 day, go to next event',
+  'Aujourd’hui': 'Today',
+  'AUJ.': 'TODAY',
+  'Chargement des sorties': 'Loading events',
+  'Mes favoris': 'My favourites',
+  'Ce week-end': 'This weekend',
+  'Ce mois-ci': 'This month',
+  'À la une': 'Featured',
+  'Découvrir': 'Discover',
+  'dès ': 'from ',
+  'dès': 'from',
+  'Gratuit': 'Free',
+  'Complet': 'Sold out',
+  'Vente fermée': 'Sales closed',
+  'Vente le {0} {1}': 'On sale {0} {1}',
+  'Vente le {0} {1} à {2}': 'On sale {0} {1} at {2}',
+  'Bientôt complet': 'Almost sold out',
+  'Nouveau': 'New',
+
+  // Genres d'événements
+  'Concert': 'Concert',
+  'Festival': 'Festival',
+  'Humour': 'Comedy',
+  'Théâtre': 'Theatre',
+  'Danse': 'Dance',
+  'Football': 'Football',
+  'Sport': 'Sport',
+  'Conférence': 'Talk',
+  'Autre': 'Other',
+
+  // Favoris et notifications du téléphone
+  'Gardé. Pour être prévenu, autorisez les notifications.':
+      'Saved. Allow notifications to get a reminder.',
+  'Gardé. Rappel à l’ouverture de la vente.':
+      'Saved. We’ll remind you when sales open.',
+  'Gardé. Rappel la veille à {0} h.':
+      'Saved. Reminder the day before at {0}:00.',
+  'Gardé dans vos favoris.': 'Saved to your favourites.',
+  'Retirer {0} des favoris': 'Remove {0} from favourites',
+  'Garder {0}': 'Save {0}',
+  'La vente est ouverte': 'Tickets are on sale',
+  '{0} : choisissez vos places.': '{0}: choose your seats.',
+  'C’est demain : {0}': 'It’s tomorrow: {0}',
+  'Début à {0}, {1}.': 'Starts at {0}, {1}.',
+  'Vos billets': 'Your tickets',
+  'Billets prêts, QR code arrivé, date ou lieu changés.':
+      'Tickets ready, QR code available, date or venue changed.',
+  'Billet prêt, QR code arrivé, date ou lieu changés.':
+      'Ticket ready, QR code available, date or venue changed.',
+  'Nouveautés': 'News',
+  'Nouvelles sorties et offres, si vous les avez demandées.':
+      'New events and offers, if you asked for them.',
+  'Rappels de vos sorties': 'Event reminders',
+  'Autorisez les notifications dans les réglages du téléphone.':
+      'Allow notifications in your phone settings.',
+  'Recevoir les nouveautés': 'Get the latest news',
+  'Nouvelles sorties et offres.': 'New events and offers.',
+  'Activez les notifications': 'Turn on notifications',
+  'Les nouvelles sorties et les offres': 'New events and offers',
+  'Vous pouvez les couper dans « Mes billets ».':
+      'You can turn them off in “My tickets”.',
+  'Ouvrir les réglages': 'Open settings',
+  'Continuer': 'Continue',
+  'Plus tard': 'Later',
+
+  // Recherche
+  'Fermer la recherche': 'Close search',
+  'Rechercher une sortie': 'Search for an event',
+  'Artiste, salle, commune…': 'Artist, venue, district…',
+  'Aucune sortie trouvée': 'No events found',
+  'Essayez un autre mot, une commune ou un mois.':
+      'Try another word, a district or a month.',
+
+  // Fiche d'un événement
+  'Affiche de {0}': 'Poster for {0}',
+  'Retour à l’agenda': 'Back to events',
+  'Organisé par {0}': 'Organised by {0}',
+  'La salle': 'The venue',
+  'Les places': 'Tickets',
+  'Places non numérotées : vous vous installez librement dans votre catégorie.':
+      'Unnumbered seats: sit anywhere in your category.',
+  'Touchez un prix pour voir où vous serez.':
+      'Tap a price to see where you’ll be.',
+  'Début à {0}': 'Starts at {0}',
+  'Portes à {0}': 'Doors at {0}',
+  'jours': 'days',
+  'jour': 'day',
+  'La salle en relief': '3D view of the venue',
+  'S’asseoir pour voir': 'See the view',
+  'Quitter cette vue': 'Leave this view',
+  'Prendre mes places': 'Get tickets',
+
+  // Choix des places
+  'Bloc {0}': 'Block {0}',
+  'rang {0} · siège {1}': 'row {0} · seat {1}',
+  'Catégorie': 'Category',
+  'Placement libre': 'Free seating',
+  'Debout': 'Standing',
+  '{0}, debout': '{0}, standing',
+  'Bloc {0}, rang {1}': 'Block {0}, row {1}',
+  '{0}, siège {1}': '{0}, seat {1}',
+  '{0}, sièges {1} et {2}': '{0}, seats {1} and {2}',
+  'Huit places maximum par commande': 'Eight seats at most per order',
+  '{0} places': '{0} seats',
+  '{0} place': '{0} seat',
+  'Pas de connexion : des places ont pu être prises.':
+      'No connection: some seats may have been taken.',
+  'Des places que vous aviez choisies viennent d’être prises.':
+      'Some of the seats you chose have just been taken.',
+  'Une de vos places vient d’être prise. Choisissez-en une autre.':
+      'One of your seats has just been taken. Choose another one.',
+  'Plus de place libre dans cette catégorie': 'No seats left in this category',
+  '{0} : plus de place libre': '{0}: no seats left',
+  'Cette place n’est pas en vente': 'This seat is not for sale',
+  'Cette place est déjà prise': 'This seat is already taken',
+  'Catégorie changée : {0}': 'Category changed: {0}',
+  'Pas assez de places côte à côte ici. Essayez une autre catégorie.':
+      'Not enough seats side by side here. Try another category.',
+  '{0} : complet': '{0}: sold out',
+  'Le temps est écoulé : vos places ne sont plus gardées.':
+      'Time is up: your seats are no longer held.',
+  'Combien de places ?': 'How many tickets?',
+  'Pas de numéro : vous vous installez librement dans votre catégorie.':
+      'No seat numbers: sit anywhere in your category.',
+  'Plus que {0}': 'Only {0} left',
+  'place {0}': '{0} seat',
+  'Vue de la salle, indicative': 'View of the venue, for guidance only',
+  'Plan de la salle en relief. Le bouton Choisir pour moi place automatiquement.':
+      '3D seating plan. The Choose for me button picks seats automatically.',
+  'Vue indicative depuis {0}': 'Approximate view from {0}',
+  'Vue depuis {0}, debout': 'View from {0}, standing',
+  'Bloc {0}, rang {1}, siège {2}': 'Block {0}, row {1}, seat {2}',
+  'Vue indicative. Glissez pour tourner.': 'Approximate view. Drag to turn.',
+  'Bloc {0} · rien de libre en {1}': 'Block {0} · nothing left in {1}',
+  'Bloc {0} · {1} libres en {2}': 'Block {0} · {1} left in {2}',
+  'Bloc {0} · 1 libre en {1}': 'Block {0} · 1 left in {1}',
+  'Touchez un bloc, puis vos sièges': 'Tap a block, then your seats',
+  'Vos places sont choisies': 'Your seats are chosen',
+  'Votre place est choisie': 'Your seat is chosen',
+  'Choisir pour moi': 'Choose for me',
+  'Ma vue': 'My view',
+  ' + {0} de frais': ' + {0} fee',
+  'Choisissez une place': 'Choose a seat',
+  'Un instant…': 'One moment…',
+  'Retirer une {0}': 'Remove one {0}',
+  'Ajouter une {0}': 'Add one {0}',
+  'Aucune place choisie': 'No seat chosen',
+  'Total': 'Total',
+  'Places': 'Seats',
+  'Paiement': 'Payment',
+  'Billet': 'Ticket',
+
+  // Paiement
+  'Entrez votre adresse e-mail.': 'Enter your email address.',
+  'Le numéro commence par 01, 05 ou 07.':
+      'The number starts with 01, 05 or 07.',
+  'Ouverture du paiement': 'Opening payment',
+  'Vous allez payer avec {0}.': 'You will pay with {0}.',
+  'Le temps est écoulé': 'Time is up',
+  'Vérification du paiement': 'Checking your payment',
+  'Cela prend quelques secondes. Gardez cette page ouverte.':
+      'This takes a few seconds. Keep this page open.',
+  'Pas encore de paiement reçu': 'No payment received yet',
+  'Si vous venez de valider, patientez : votre billet s’affichera tout seul.':
+      'If you have just confirmed, please wait: your ticket will appear by itself.',
+  'C’est plus long que prévu. Vous pouvez quitter cette page : votre billet arrivera dans « Mes billets ».':
+      'This is taking longer than expected. You can leave this page: your ticket will arrive in “My tickets”.',
+  'Votre paiement est arrivé après la fin de la réservation. Nous avons bien reçu l’argent et nous allons vous rembourser.':
+      'Your payment arrived after the booking expired. We received the money and will refund you.',
+  'Ces places ne sont plus libres': 'These seats are no longer available',
+  'Le paiement n’a pas abouti. Vous pouvez réessayer.':
+      'The payment did not go through. You can try again.',
+  'Vos places ont été remises en vente.': 'Your seats are back on sale.',
+  'C’est confirmé': 'It’s confirmed',
+  'Paiement reçu': 'Payment received',
+  'Vos billets sont en cours d’impression.': 'Your tickets are printing.',
+  'Votre billet est en cours d’impression.': 'Your ticket is printing.',
+  'En continuant, vous acceptez les conditions de vente.':
+      'By continuing, you accept the terms of sale.',
+  'Où envoyer vos billets ?': 'Where should we send your tickets?',
+  'Où envoyer votre billet ?': 'Where should we send your ticket?',
+  'Adresse e-mail': 'Email address',
+  'Votre e-mail': 'Your email',
+  'Votre e-mail (facultatif)': 'Your email (optional)',
+  'Il sert aussi à les retrouver si vous changez de téléphone.':
+      'It also helps you find them if you change phones.',
+  'Vos places sont gratuites': 'Your tickets are free',
+  'Comment voulez-vous payer ?': 'How would you like to pay?',
+  'Vos places sont gardées encore ': 'Your seats are held for ',
+  'Votre place est gardée encore ': 'Your seat is held for ',
+  'Recevoir mes billets': 'Get my tickets',
+  'Recevoir mon billet': 'Get my ticket',
+  'Pas de connexion.': 'No connection.',
+  'Le paiement est momentanément indisponible. Réessayez dans quelques minutes.':
+      'Payment is temporarily unavailable. Try again in a few minutes.',
+  'Paiement d’essai : aucun argent ne circule.':
+      'Test payment: no money changes hands.',
+  'Votre commande': 'Your order',
+  '{0} fois': '{0} times',
+  '{0} la place': '{0} each',
+  'Frais de commande': 'Order fee',
+  'Total à payer': 'Total to pay',
+  'Sur une page sécurisée': 'On a secure page',
+  'Fermer': 'Close',
+  'Vous entrerez votre carte sur la page sécurisée de {0}. 8Tickets ne voit jamais son numéro.':
+      'You will enter your card on {0}’s secure page. 8Tickets never sees its number.',
+  'Vous validerez sur la page sécurisée de {0}.':
+      'You will confirm on {0}’s secure page.',
+  'Payer {0}': 'Pay {0}',
+  'Numéro Mobile Money : {0}': 'Mobile Money number: {0}',
+  'vide': 'empty',
+  'Effacer': 'Delete',
+  'Choisir d’autres places': 'Choose other seats',
+  'Aller à Mes billets': 'Go to My tickets',
+  'Reprendre le paiement': 'Resume payment',
+  'Choisir un autre moyen': 'Choose another method',
+  'Carte bancaire': 'Bank card',
+  'Cette app de paiement n’est pas installée sur ce téléphone.':
+      'This payment app is not installed on this phone.',
+  'Paiement avec {0}': 'Payment with {0}',
+  'Fermer la page de paiement': 'Close the payment page',
+  'Nous vérifions votre paiement': 'We are checking your payment',
+  'Si vous avez validé, ne payez pas une deuxième fois : votre billet s’affichera tout seul.':
+      'If you have confirmed, do not pay again: your ticket will appear by itself.',
+  'La page de paiement ne s’ouvre pas.': 'The payment page won’t open.',
+  'Vérifiez votre connexion. Vos places restent gardées.':
+      'Check your connection. Your seats are still held.',
+
+  // Billet
+  'Entrez le code': 'Enter the code',
+  'Nous l’avons envoyé à {0}. Regardez aussi dans les indésirables.':
+      'We sent it to {0}. Check your spam folder too.',
+  'Code à 6 chiffres': '6-digit code',
+  'Mettre sur ce téléphone': 'Move to this phone',
+  'Envoyer à un ami': 'Send to a friend',
+  '{0}, {1} quittera ce téléphone et n’ouvrira l’entrée que sur celui de votre ami.':
+      '{0}, {1} will leave this phone and will only work on your friend’s.',
+  'E-mail de votre ami': 'Your friend’s email',
+  'Envoyer le billet': 'Send the ticket',
+  'Fermer le billet': 'Close the ticket',
+  'Mon billet': 'My ticket',
+  'BILLET {0}/{1}': 'TICKET {0}/{1}',
+  '{0} à {1}': '{0} at {1}',
+  'Place': 'Seat',
+  'Votre porte': 'Your entrance',
+  'Salle': 'Venue',
+  'Dans': 'In',
+  '{0} jours': '{0} days',
+  '1 jour': '1 day',
+  'Date': 'Date',
+  'Passé': 'Past',
+  'QR code du billet {0} sur {1}': 'QR code for ticket {0} of {1}',
+  'Billet envoyé': 'Ticket sent',
+  'Il est à une autre personne.': 'It belongs to someone else.',
+  'Il est maintenant à {0}.': 'It now belongs to {0}.',
+  'Le reprendre': 'Take it back',
+  'Téléphone non compatible': 'Phone not supported',
+  'Présentez-vous au guichet avec le numéro et l’e-mail de l’achat.':
+      'Go to the ticket desk with the phone number and email used to buy it.',
+  'Un instant': 'One moment',
+  'Nous préparons votre billet.': 'We are preparing your ticket.',
+  'Sur un autre téléphone': 'On another phone',
+  'Pas encore sur ce téléphone': 'Not on this phone yet',
+  'Pour le mettre sur celui-ci, il faut un code reçu par e-mail.':
+      'To move it here, you need a code sent by email.',
+  'Il faut du réseau une fois, pour le préparer.':
+      'You need a connection once, to prepare it.',
+  'Utiliser ce téléphone': 'Use this phone',
+  'Le QR code arrive': 'QR code coming soon',
+  'Il apparaîtra ici le {0} à {1}, même sans réseau.':
+      'It will appear here on {0} at {1}, even offline.',
+  'Écran filmé': 'Screen being recorded',
+  'Arrêtez l’enregistrement ou le partage d’écran pour voir le QR code.':
+      'Stop screen recording or sharing to see the QR code.',
+  'OFFERT': 'FREE',
+  'PAYÉ': 'PAID',
+  'Bienvenue !': 'Welcome!',
+  'Entré à {0}': 'Entered at {0}',
+  'Envoyer ce billet à un ami': 'Send this ticket to a friend',
+  'Luminosité au maximum': 'Full brightness',
+  'Marche sans connexion': 'Works offline',
+  'Conditions de vente': 'Terms of sale',
+  'Données personnelles': 'Privacy',
+
+  // Portes, telles que le site les écrit : les plus précises d'abord
+  'Entrée {0}, sortie {1}': '{0} entrance, {1} exit',
+  'Entrée et sortie {0}': '{0} entrance and exit',
+  'Entrée {0}': '{0} entrance',
+  'Sortie {0}': '{0} exit',
+  'Porte {0}': 'Door {0}',
+  'Entrée et sortie': 'Entrance and exit',
+  'Entrée': 'Entrance',
+  'Sortie': 'Exit',
+  'Porte': 'Door',
+  'Nord': 'North',
+  'Sud': 'South',
+  'Est': 'East',
+  'Ouest': 'West',
+
+  // Retrouver ses billets
+  'Entrez votre e-mail ou votre numéro.': 'Enter your email or phone number.',
+  'Entrez les 6 chiffres du code.': 'Enter the 6 digits of the code.',
+  'Cette adresse n’est pas complète.': 'This address is not complete.',
+  'Retour': 'Back',
+  'Entrez l’e-mail ou le numéro de téléphone utilisé pour l’achat. Un code partira à l’e-mail donné ce jour-là.':
+      'Enter the email or phone number used to buy. We’ll send a code to the email given that day.',
+  'E-mail ou numéro de téléphone': 'Email or phone number',
+  'E-mail ou numéro': 'Email or number',
+  'Recevoir le code': 'Get the code',
+  ' et ': ' and ',
+  'Si des billets à venir ont été achetés avec {0}, le code vient d’y être envoyé. Regardez aussi dans les indésirables.':
+      'If upcoming tickets were bought with {0}, the code has just been sent there. Check your spam folder too.',
+  'Voir mes billets': 'See my tickets',
+  'Renvoyer un code': 'Send a new code',
+
+  // Avis
+  'Donner mon avis': 'Leave a review',
+  'Votre note : {0} sur 5': 'Your rating: {0} out of 5',
+  'Vous pourrez donner votre avis après l’événement.':
+      'You can leave a review after the event.',
+  'Il est trop tard pour donner ou changer cet avis.':
+      'It is too late to leave or change this review.',
+  'Seules les personnes venues peuvent donner leur avis.':
+      'Only people who attended can leave a review.',
+  'Choisissez une note de 1 à 5 étoiles.': 'Choose a rating from 1 to 5 stars.',
+  'Merci ! Votre avis est enregistré.': 'Thank you! Your review is saved.',
+  'Décevant': 'Disappointing',
+  'Moyen': 'Average',
+  'Bien': 'Good',
+  'Très bien': 'Very good',
+  'Inoubliable': 'Unforgettable',
+  'Comment était {0} ?': 'How was {0}?',
+  '1 étoile, {0}': '1 star, {0}',
+  '{0} étoiles, {1}': '{0} stars, {1}',
+  'Un mot de plus (facultatif)': 'A few words (optional)',
+  'Changer mon avis': 'Change my review',
+  'Envoyer mon avis': 'Send my review',
+  'L’organisateur lit votre avis sans voir votre nom.':
+      'The organiser reads your review without seeing your name.',
+  'Écrivez un commentaire de 1 000 caractères au plus.':
+      'Write a comment of 1,000 characters at most.',
+
+  // Messages du site (apps/api)
+  'Pas de connexion. Réessayez dans un instant.':
+      'No connection. Try again in a moment.',
+  'Le site ne répond pas.': 'The site is not responding.',
+  'Trop d’essais. Attendez une minute.': 'Too many attempts. Wait a minute.',
+  'Trop d’essais. Patientez un moment avant de recommencer.':
+      'Too many attempts. Please wait a moment before trying again.',
+  'Entrez une adresse e-mail valide.': 'Enter a valid email address.',
+  'Entrez une adresse e-mail, ou un numéro à 10 chiffres qui commence par 01, 05 ou 07.':
+      'Enter an email address, or a 10-digit number starting with 01, 05 or 07.',
+  'Aucun billet à venir avec ce numéro. Essayez avec votre adresse e-mail.':
+      'No upcoming tickets with this number. Try your email address.',
+  'Ces billets ont été achetés sans adresse e-mail : nous ne pouvons pas vous les envoyer. Ouvrez-les sur le téléphone utilisé pour l’achat.':
+      'These tickets were bought without an email address, so we cannot send them. Open them on the phone used to buy them.',
+  'Clé de téléphone refusée.': 'Phone key rejected.',
+  'Ce code n’est pas le bon, ou il n’est plus valable. Vérifiez-le, ou demandez-en un nouveau.':
+      'This code is wrong or has expired. Check it, or ask for a new one.',
+  'Choisissez au moins une place.': 'Choose at least one seat.',
+  'Huit places maximum par commande.': 'Eight seats at most per order.',
+  'Choisissez un moyen de paiement.': 'Choose a payment method.',
+  'Entrez un numéro à 10 chiffres qui commence par 01, 05 ou 07.':
+      'Enter a 10-digit number starting with 01, 05 or 07.',
+  'Un paiement est déjà en cours pour vos places. Terminez-le, ou attendez la fin de la réservation.':
+      'A payment is already in progress for your seats. Finish it, or wait until the booking expires.',
+  'Entrez votre adresse e-mail : vos billets y seront envoyés.':
+      'Enter your email address: your tickets will be sent there.',
+  'Commande introuvable.': 'Order not found.',
+  'Le temps est écoulé. Choisissez à nouveau vos places.':
+      'Time is up. Choose your seats again.',
+  'Événement introuvable.': 'Event not found.',
+  'La vente est terminée pour cet événement.':
+      'Sales have ended for this event.',
+  'La vente n’est pas ouverte pour cet événement.':
+      'Sales are not open for this event.',
+  'Une de ces places vient d’être prise. Choisissez-en une autre.':
+      'One of these seats has just been taken. Choose another one.',
+  'Ces billets sont déjà sur un autre téléphone. Demandez un code pour les déplacer.':
+      'These tickets are already on another phone. Ask for a code to move them.',
+  'Ce code n’est pas pour ces billets.': 'This code is not for these tickets.',
+  'Ces billets viennent de changer de téléphone. Rechargez la page.':
+      'These tickets have just moved to another phone. Refresh the page.',
+  'Ces billets ont été achetés sans adresse e-mail. Présentez-vous au guichet de l’événement.':
+      'These tickets were bought without an email address. Go to the ticket desk at the event.',
+  'C’est votre propre adresse e-mail.': 'This is your own email address.',
+  'Ce billet a déjà été envoyé trop de fois.':
+      'This ticket has already been sent too many times.',
+  'Ce billet n’est plus à reprendre.':
+      'This ticket can no longer be taken back.',
+  'Trop tard : ce billet est déjà sur le téléphone de l’autre personne.':
+      'Too late: this ticket is already on the other person’s phone.',
+  'Billet introuvable.': 'Ticket not found.',
+  'Ce billet a déjà été envoyé.': 'This ticket has already been sent.',
+  'Ce billet a déjà servi à l’entrée.':
+      'This ticket has already been used at the door.',
+  'L’heure de ce téléphone n’est pas juste. Rechargez la page.':
+      'This phone’s clock is wrong. Refresh the page.',
+  'Faites-le depuis le téléphone qui porte ces billets.':
+      'Do this from the phone that holds these tickets.',
+  'Cette commande n’est pas encore payée.':
+      'This order has not been paid for yet.',
+  'Les billets de cet événement s’ouvrent sur tous les téléphones.':
+      'Tickets for this event open on any phone.',
+  'Vous avez envoyé ces billets.': 'You have sent these tickets.',
+  'Prestataire inconnu.': 'Unknown provider.',
+  'Moyen de paiement inconnu.': 'Unknown payment method.',
+  'Ce moyen de paiement n’est pas disponible pour le moment.':
+      'This payment method is not available right now.',
+  'Entrez votre numéro Mobile Money.': 'Enter your Mobile Money number.',
+  '{0} ne répond pas. Réessayez, ou choisissez un autre moyen de paiement.':
+      '{0} is not responding. Try again, or choose another payment method.',
+  'Paiement introuvable.': 'Payment not found.',
+
+  // Partage, liste d'attente et code promo
+  'Lien copié.': 'Link copied.',
+  '{0}, Côte d’Ivoire': '{0}, Côte d’Ivoire',
+  'Envoyer le lien': 'Send the link',
+  'Ajouter à mon agenda': 'Add to my calendar',
+  'Itinéraire': 'Directions',
+  'Itinéraire vers la salle': 'Directions to the venue',
+  'Impossible à ouvrir ici.': 'Can’t be opened here.',
+  'Ouverture des portes à {0}.': 'Doors open at {0}.',
+  'C’est noté': 'You’re on the list',
+  'C’est complet pour l’instant': 'Sold out for now',
+  'La vente n’est pas ouverte': 'Sales are not open',
+  'Vous recevrez un seul message, dès qu’on peut acheter. Rien n’est réservé : les premiers arrivés sont les premiers servis.':
+      'You will get a single message as soon as tickets are on sale. Nothing is reserved: first come, first served.',
+  'Les notifications sont éteintes. Laissez votre e-mail pour être prévenu.':
+      'Notifications are off. Leave your email to be notified.',
+  'Nous vous prévenons si des places se libèrent.':
+      'We will let you know if seats become available.',
+  'Nous vous prévenons quand elle ouvre.':
+      'We will let you know when they open.',
+  'Prévenez-moi': 'Notify me',
+  'Entrez votre code.': 'Enter your code.',
+  'Retirer le code': 'Remove the code',
+  'Code promo': 'Promo code',
+  'Code {0}': 'Code {0}',
+  'Appliquer le code': 'Apply the code',
+  'Un paiement est déjà lancé : le prix ne peut plus changer.':
+      'A payment has already started: the price can no longer change.',
+  'Ce code vaut seulement pour : {0}.': 'This code is only valid for: {0}.',
+  'Ces places sont déjà gratuites.': 'These seats are already free.',
+  'Ce code a déjà servi à tout son monde.': 'This code has reached its limit.',
+  'Il ne reste que {0} places avec ce code. Prenez-en moins pour en profiter.':
+      'Only {0} seats are left with this code. Take fewer to use it.',
+  'Il ne reste que {0} place avec ce code. Prenez-en moins pour en profiter.':
+      'Only {0} seat is left with this code. Take fewer to use it.',
+  'Ce code n’est plus valable.': 'This code is no longer valid.',
+  'Il y a des places en ce moment : vous pouvez les choisir tout de suite.':
+      'Seats are available right now: you can choose them.',
+  'Le prix vient de changer. Vérifiez-le, puis réessayez.':
+      'The price has just changed. Check it, then try again.',
+};

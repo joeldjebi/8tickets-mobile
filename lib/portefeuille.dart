@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'avis.dart';
 import 'cle.dart';
 import 'commande.dart';
 import 'evenement.dart';
@@ -23,6 +24,9 @@ class Achat {
 class Portefeuille extends ChangeNotifier {
   Portefeuille(this._service);
   final Service _service;
+
+  /// Avis donnés depuis ce téléphone.
+  late final avis = LesAvis(_service);
   static const _cle = essai ? 'commandes-essai' : 'commandes';
   static const _cleHorloge = 'horloge';
 
@@ -43,7 +47,10 @@ class Portefeuille extends ChangeNotifier {
     final hier = DateTime.now().subtract(const Duration(hours: 12));
     bool passe(Achat a) => a.evenement.debut.isBefore(hier);
     return _achats.values
-        .where((a) => a.commande.payee || a.commande.aRembourser)
+        .where(
+          (a) =>
+              a.commande.payee || a.commande.aRembourser || a.commande.annulee,
+        )
         .toList()
       ..sort((a, b) {
         if (passe(a) != passe(b)) return passe(a) ? 1 : -1;
@@ -129,6 +136,8 @@ class Portefeuille extends ChangeNotifier {
   /// Heure ou affiche changée par l'organisateur : les billets gardés suivent.
   Future<void> rafraichir(List<Evenement> agenda) async {
     await charger();
+    _enLigne = {for (final e in agenda) e.slug};
+    if (_achats.values.any(_attendu)) unawaited(reprendre());
     var change = false;
     for (final a in _achats.values.toList()) {
       final e = agenda.where((e) => e.slug == a.evenement.slug).firstOrNull;
@@ -142,8 +151,17 @@ class Portefeuille extends ChangeNotifier {
   }
 
   /// Demande au site si l'agent a scanné ces billets. Rien si rien n'a changé.
-  Future<Commande?> relire(Evenement e, Commande c) async =>
-      _retenir(e, c, await _service.etat(c.jeton));
+  Future<Commande?> relire(Evenement e, Commande c) async {
+    try {
+      return await _retenir(e, c, await _service.etat(c.jeton));
+    } on Refus {
+      // Plus de billet à montrer : l'événement est peut-être annulé.
+      final neuve = await _service.commande(c.jeton);
+      if (!neuve.annulee) rethrow;
+      await garder(e, neuve);
+      return neuve;
+    }
+  }
 
   /// Garde ce que le site vient de dire de ces billets.
   Future<Commande?> _retenir(
@@ -240,6 +258,30 @@ class Portefeuille extends ChangeNotifier {
 
   bool _reprise = false;
 
+  /// Événements à venir vus en ligne la dernière fois ; vide, l'agenda n'est pas encore lu.
+  Set<String>? _enLigne;
+
+  /// Un billet dont l'événement a disparu de l'agenda, ou un remboursement en route.
+  bool _attendu(Achat a) {
+    if (a.commande.aRembourser) return !a.commande.rendu;
+    return a.commande.payee &&
+        a.evenement.debut.isAfter(DateTime.now()) &&
+        !(_enLigne?.contains(a.evenement.slug) ?? true);
+  }
+
+  /// Ce que le site dit maintenant de cette commande ; vide, rien de neuf.
+  Future<Commande?> _nouvelle(Achat a) async {
+    try {
+      final c = await _service.commande(a.commande.jeton);
+      return c.annulation == a.commande.annulation &&
+              c.rendu == a.commande.rendu
+          ? null
+          : c;
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Demande au site ce que sont devenus les paiements restés sans réponse.
   Future<void> reprendre() async {
     if (_reprise) return;
@@ -249,13 +291,23 @@ class Portefeuille extends ChangeNotifier {
       var change = false;
       for (final a in _achats.values.toList()) {
         final jeton = a.commande.jeton;
-        if (a.commande.payee || a.commande.aRembourser) continue;
+        if (_attendu(a)) {
+          final c = await _nouvelle(a);
+          if (c != null) {
+            _achats[jeton] = Achat(a.evenement, c, a.date);
+            change = true;
+          }
+          continue;
+        }
+        if (a.commande.payee || a.commande.aRembourser || a.commande.annulee) {
+          continue;
+        }
         try {
           final c = await _service.commande(jeton);
           // Une confirmation peut arriver bien après la fin de la réservation.
           final vieux = DateTime.now().difference(a.date).inDays >= 3;
           if (_achats[jeton]?.commande.payee ?? true) continue;
-          if (c.payee || c.aRembourser) {
+          if (c.payee || c.aRembourser || c.annulee) {
             _achats[jeton] = Achat(a.evenement, c, a.date);
             change = true;
           } else if (vieux) {

@@ -40,6 +40,10 @@ class ClientEssai extends http.BaseClient {
       });
     }
     if (chemin.first == 'retrievals') return _rechercher(chemin, r);
+    // Rien n'est noté : ni visite, ni attente.
+    if (chemin.first == 'links' || chemin.last == 'waitlist') {
+      return _repond({'ok': true});
+    }
     if (chemin.first != 'orders') {
       if (r.method != 'GET') throw http.ClientException('Refusé en essai');
       return _vrai.send(r);
@@ -69,6 +73,16 @@ class ClientEssai extends http.BaseClient {
             ? null
             : {'to': 'e•••@essai.test', 'canTakeBack': true};
         return _repond(_etat(c));
+      case 'review':
+        if (r.method == 'PUT') c['review'] = corps;
+        return _repond({
+          'state': 'open',
+          'until': DateTime.now()
+              .add(const Duration(days: 60))
+              .toUtc()
+              .toIso8601String(),
+          'review': c['review'],
+        });
       case 'pay' when c['totalXof'] == 0:
         _payer(c);
         return _repond({'url': null});

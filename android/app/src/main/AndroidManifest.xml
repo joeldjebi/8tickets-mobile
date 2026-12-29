@@ -36,6 +36,15 @@
                 <category android:name="android.intent.category.BROWSABLE"/>
                 <data android:scheme="huittickets"/>
             </intent-filter>
+            <!-- Une page d'événement du site s'ouvre dans l'app (voir assetlinks.json sur le site). -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="https"/>
+                <data android:host="8tickets.com"/>
+                <data android:pathPrefix="/evenement/"/>
+            </intent-filter>
         </activity>
         <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver"/>
         <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver">

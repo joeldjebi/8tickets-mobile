@@ -6,6 +6,7 @@ import 'briques.dart';
 import 'portefeuille.dart';
 import 'service.dart';
 import 'theme.dart';
+import 'langue.dart';
 
 /// Nouveau téléphone, app effacée : on retrouve ses billets avec un code reçu par e-mail.
 /// Un numéro ou une adresse ne suffit jamais à les afficher.
@@ -44,7 +45,7 @@ class _PageRetrouverState extends State<PageRetrouver> {
     } on Refus catch (r) {
       erreur = r.message;
     } catch (_) {
-      erreur = 'Pas de connexion. Réessayez dans un instant.';
+      erreur = tr('Pas de connexion. Réessayez dans un instant.');
     }
     if (!mounted) return;
     if (erreur.isNotEmpty) HapticFeedback.heavyImpact();
@@ -56,7 +57,7 @@ class _PageRetrouverState extends State<PageRetrouver> {
 
   Future<void> _envoyer() => _faire(() async {
     final c = _contact.text.trim();
-    if (c.isEmpty) throw const Refus('Entrez votre e-mail ou votre numéro.', 0);
+    if (c.isEmpty) throw Refus(tr('Entrez votre e-mail ou votre numéro.'), 0);
     final r = await widget.service.rechercher(c);
     if (!mounted) return;
     _code.clear();
@@ -65,7 +66,7 @@ class _PageRetrouverState extends State<PageRetrouver> {
 
   Future<void> _ouvrir() => _faire(() async {
     if (_code.text.length < 6) {
-      throw const Refus('Entrez les 6 chiffres du code.', 0);
+      throw Refus(tr('Entrez les 6 chiffres du code.'), 0);
     }
     final p = widget.service.portefeuille;
     final List<Achat> trouves;
@@ -98,7 +99,7 @@ class _PageRetrouverState extends State<PageRetrouver> {
   Widget build(BuildContext context) {
     final r = _recherche;
     return AnnotatedRegion(
-      value: SystemUiOverlayStyle.dark,
+      value: C.barres,
       child: Scaffold(
         body: SafeArea(
           child: Column(
@@ -107,7 +108,7 @@ class _PageRetrouverState extends State<PageRetrouver> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(14, 4, 14, 6),
                 child: Appui(
-                  label: r == null ? 'Fermer' : 'Retour',
+                  label: r == null ? tr('Fermer') : tr('Retour'),
                   creux: .9,
                   onTap: r == null
                       ? () => Navigator.of(context).pop()
@@ -120,12 +121,9 @@ class _PageRetrouverState extends State<PageRetrouver> {
                     height: 46,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: C.carte,
                       shape: BoxShape.circle,
-                      border: Border.all(
-                        color: const Color(0x222A060C),
-                        width: 1.5,
-                      ),
+                      border: Border.all(color: C.voile(0x22), width: 1.5),
                     ),
                     child: Dessin(
                       r == null ? Icone.croix : Icone.retour,
@@ -237,7 +235,7 @@ class _PageRetrouverState extends State<PageRetrouver> {
       SizedBox(
         width: double.infinity,
         child: Bouton(
-          _occupe ? 'Un instant…' : bouton,
+          _occupe ? tr('Un instant…') : bouton,
           onTap: _occupe ? null : suite,
         ),
       ),
@@ -248,32 +246,39 @@ class _PageRetrouverState extends State<PageRetrouver> {
   Widget _demande() => _page(
     'demande',
     icone: Icone.billet,
-    nom: 'Retrouver mes billets',
-    phrase:
-        'Entrez l’e-mail ou le numéro de téléphone utilisé pour l’achat. Un code partira à l’e-mail donné ce jour-là.',
+    nom: tr('Retrouver mes billets'),
+    phrase: tr(
+      'Entrez l’e-mail ou le numéro de téléphone utilisé pour l’achat. Un code partira à l’e-mail donné ce jour-là.',
+    ),
     champ: Champ(
       controle: _contact,
-      label: 'E-mail ou numéro de téléphone',
-      indice: 'E-mail ou numéro',
+      label: tr('E-mail ou numéro de téléphone'),
+      indice: tr('E-mail ou numéro'),
       erreur: _erreur,
       change: (_) => _erreur.isEmpty ? null : setState(() => _erreur = ''),
       valider: _envoyer,
     ),
-    bouton: 'Recevoir le code',
+    bouton: tr('Recevoir le code'),
     suite: _envoyer,
   );
 
   Widget _saisie(Recherche r) {
-    final ou = r.adresses.join(' et ');
+    final ou = r.adresses.join(tr(' et '));
     return _page(
       'code',
       icone: Icone.cadenas,
-      nom: 'Entrez le code',
+      nom: tr('Entrez le code'),
       phrase: r.sure
-          ? 'Nous l’avons envoyé à $ou. Regardez aussi dans les indésirables.'
-          : 'Si des billets à venir ont été achetés avec $ou, le code vient d’y être envoyé. Regardez aussi dans les indésirables.',
+          ? tr(
+              'Nous l’avons envoyé à {0}. Regardez aussi dans les indésirables.',
+              [ou],
+            )
+          : tr(
+              'Si des billets à venir ont été achetés avec {0}, le code vient d’y être envoyé. Regardez aussi dans les indésirables.',
+              [ou],
+            ),
       champ: _cases(),
-      bouton: 'Voir mes billets',
+      bouton: tr('Voir mes billets'),
       suite: _ouvrir,
       fin: Center(
         child: Appui(
@@ -281,8 +286,8 @@ class _PageRetrouverState extends State<PageRetrouver> {
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Text(
-              'Renvoyer un code',
-              style: texte(15, gras: true, couleur: C.rouge),
+              tr('Renvoyer un code'),
+              style: texte(15, gras: true, couleur: C.accent),
             ),
           ),
         ),
@@ -314,7 +319,7 @@ class _PageRetrouverState extends State<PageRetrouver> {
                           border: Border.all(
                             width: 2,
                             color: _erreur.isNotEmpty
-                                ? C.rouge
+                                ? C.accent
                                 : _focus.hasFocus && i == _code.text.length
                                 ? C.vin
                                 : Colors.transparent,
@@ -336,7 +341,7 @@ class _PageRetrouverState extends State<PageRetrouver> {
               opacity: 0,
               alwaysIncludeSemantics: true,
               child: Semantics(
-                label: 'Code à 6 chiffres',
+                label: tr('Code à 6 chiffres'),
                 child: TextField(
                   controller: _code,
                   focusNode: _focus,
@@ -365,7 +370,7 @@ class _PageRetrouverState extends State<PageRetrouver> {
             liveRegion: true,
             child: Text(
               _erreur,
-              style: texte(13.5, gras: true, couleur: C.rouge),
+              style: texte(13.5, gras: true, couleur: C.accent),
             ),
           ),
         ),

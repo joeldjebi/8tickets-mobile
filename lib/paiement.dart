@@ -11,6 +11,8 @@ import 'prestataire.dart';
 import 'service.dart';
 import 'talon.dart';
 import 'theme.dart';
+import 'langue.dart';
+import 'vendre.dart';
 
 /// Nom court et couleurs de chaque opérateur : on le reconnaît d'un coup d'œil.
 const _operateurs = {
@@ -125,6 +127,16 @@ class _PagePaiementState extends State<PagePaiement>
     }
   }
 
+  /// Le site a changé le prix : la commande gardée en route doit suivre.
+  void _nouveauPrix(Commande c) {
+    setState(() {
+      _c = c;
+      _avis = null;
+    });
+    widget.service.portefeuille.enCours[widget.evenement.slug] = c;
+    if (!_gratuit && _moyens == null) unawaited(_lireMoyens());
+  }
+
   void _choisir(Moyen m) {
     if (!_emailPret()) return;
     setState(() {
@@ -139,10 +151,10 @@ class _PagePaiementState extends State<PagePaiement>
   bool _emailPret() {
     final e = _email.text.trim();
     final erreur = e.isEmpty
-        ? (_c.emailExige ? 'Entrez votre adresse e-mail.' : '')
+        ? (_c.emailExige ? tr('Entrez votre adresse e-mail.') : '')
         : emailValide(e)
         ? ''
-        : 'Cette adresse n’est pas complète.';
+        : tr('Cette adresse n’est pas complète.');
     setState(() => _erreurEmail = erreur);
     if (erreur.isEmpty) {
       _focusEmail.unfocus();
@@ -176,7 +188,7 @@ class _PagePaiementState extends State<PagePaiement>
           ? _numero + t
           : _numero;
       _erreur = _numero.length >= 2 && !RegExp(r'^0[157]').hasMatch(_numero)
-          ? 'Le numéro commence par 01, 05 ou 07.'
+          ? tr('Le numéro commence par 01, 05 ou 07.')
           : '';
     });
     widget.service.portefeuille.telephone = _numero;
@@ -186,10 +198,10 @@ class _PagePaiementState extends State<PagePaiement>
     final tour = ++_tour, m = _moyen, s = widget.service;
     HapticFeedback.heavyImpact();
     _attendre(
-      _gratuit ? 'Un instant' : 'Ouverture du paiement',
+      _gratuit ? tr('Un instant') : tr('Ouverture du paiement'),
       _gratuit
-          ? 'Nous préparons votre billet.'
-          : 'Vous allez payer avec ${m!.nom}.',
+          ? tr('Nous préparons votre billet.')
+          : tr('Vous allez payer avec {0}.', [m!.nom]),
     );
     try {
       // Avant tout paiement : si l'app se ferme en route, le billet se retrouve.
@@ -220,7 +232,7 @@ class _PagePaiementState extends State<PagePaiement>
       return _echouer(r.message);
     } catch (_) {
       if (tour != _tour) return;
-      return _echouer('Pas de connexion. Réessayez dans un instant.');
+      return _echouer(tr('Pas de connexion. Réessayez dans un instant.'));
     }
     await _chezPrestataire();
   }
@@ -236,7 +248,7 @@ class _PagePaiementState extends State<PagePaiement>
   void _expirer(String phrase) => setState(() {
     widget.service.portefeuille.enCours.remove(widget.evenement.slug);
     _panneau = _Panneau.tropTard;
-    _titre = 'Le temps est écoulé';
+    _titre = tr('Le temps est écoulé');
     _phrase = phrase;
   });
 
@@ -260,8 +272,8 @@ class _PagePaiementState extends State<PagePaiement>
           );
     if (tour != _tour) return;
     _attendre(
-      'Vérification du paiement',
-      'Cela prend quelques secondes. Gardez cette page ouverte.',
+      tr('Vérification du paiement'),
+      tr('Cela prend quelques secondes. Gardez cette page ouverte.'),
     );
     await _verifier(tour, reference);
   }
@@ -284,16 +296,18 @@ class _PagePaiementState extends State<PagePaiement>
       if (i == 1 && ref == null) {
         setState(() {
           _panneau = _Panneau.sansReponse;
-          _titre = 'Pas encore de paiement reçu';
-          _phrase =
-              'Si vous venez de valider, patientez : votre billet s’affichera tout seul.';
+          _titre = tr('Pas encore de paiement reçu');
+          _phrase = tr(
+            'Si vous venez de valider, patientez : votre billet s’affichera tout seul.',
+          );
         });
       }
       if (i == 8 && ref != null) {
         setState(() {
           _long = true;
-          _phrase =
-              'C’est plus long que prévu. Vous pouvez quitter cette page : votre billet arrivera dans « Mes billets ».';
+          _phrase = tr(
+            'C’est plus long que prévu. Vous pouvez quitter cette page : votre billet arrivera dans « Mes billets ».',
+          );
         });
       }
       await Future<void>.delayed(Duration(milliseconds: i < 8 ? 2500 : 8000));
@@ -311,17 +325,19 @@ class _PagePaiementState extends State<PagePaiement>
       _tour++;
       unawaited(widget.service.portefeuille.garder(widget.evenement, c));
       _expirer(
-        'Votre paiement est arrivé après la fin de la réservation. Nous avons bien reçu l’argent et nous allons vous rembourser.',
+        tr(
+          'Votre paiement est arrivé après la fin de la réservation. Nous avons bien reçu l’argent et nous allons vous rembourser.',
+        ),
       );
-      setState(() => _titre = 'Ces places ne sont plus libres');
+      setState(() => _titre = tr('Ces places ne sont plus libres'));
       return true;
     }
     if (c.echec) {
       _tour++;
       if (c.tenue) {
-        _echouer('Le paiement n’a pas abouti. Vous pouvez réessayer.');
+        _echouer(tr('Le paiement n’a pas abouti. Vous pouvez réessayer.'));
       } else {
-        _expirer('Vos places ont été remises en vente.');
+        _expirer(tr('Vos places ont été remises en vente.'));
       }
       return true;
     }
@@ -337,10 +353,10 @@ class _PagePaiementState extends State<PagePaiement>
     p.enCours.remove(widget.evenement.slug);
     HapticFeedback.heavyImpact();
     _attendre(
-      _gratuit ? 'C’est confirmé' : 'Paiement reçu',
+      _gratuit ? tr('C’est confirmé') : tr('Paiement reçu'),
       c.sieges.length > 1
-          ? 'Vos billets sont en cours d’impression.'
-          : 'Votre billet est en cours d’impression.',
+          ? tr('Vos billets sont en cours d’impression.')
+          : tr('Votre billet est en cours d’impression.'),
     );
     await p.garder(widget.evenement, c);
     if (!vite) await Future<void>.delayed(const Duration(milliseconds: 900));
@@ -387,7 +403,7 @@ class _PagePaiementState extends State<PagePaiement>
 
   void _autreMoyen() {
     _tour++;
-    if (!_c.tenue) return _expirer('Vos places ont été remises en vente.');
+    if (!_c.tenue) return _expirer(tr('Vos places ont été remises en vente.'));
     setState(() => _panneau = _Panneau.ferme);
   }
 
@@ -399,7 +415,7 @@ class _PagePaiementState extends State<PagePaiement>
       canPop: !ouvert && !_paye,
       onPopInvokedWithResult: (fait, _) => fait ? null : _retour(),
       child: AnnotatedRegion(
-        value: SystemUiOverlayStyle.dark,
+        value: C.barres,
         child: Scaffold(
           body: Stack(
             children: [
@@ -432,7 +448,9 @@ class _PagePaiementState extends State<PagePaiement>
                           const SizedBox(height: 14),
                           if (conditionsEnLigne)
                             Text(
-                              'En continuant, vous acceptez les conditions de vente.',
+                              tr(
+                                'En continuant, vous acceptez les conditions de vente.',
+                              ),
                               textAlign: TextAlign.center,
                               style: texte(13, couleur: C.doux),
                             ),
@@ -451,7 +469,7 @@ class _PagePaiementState extends State<PagePaiement>
                     child: AnimatedOpacity(
                       opacity: ouvert ? 1 : 0,
                       duration: duree,
-                      child: const ColoredBox(color: Color(0x662A060C)),
+                      child: ColoredBox(color: C.ombre),
                     ),
                   ),
                 ),
@@ -492,8 +510,8 @@ class _PagePaiementState extends State<PagePaiement>
         const SizedBox(height: 26),
         Text(
           _c.sieges.length > 1
-              ? 'Où envoyer vos billets ?'
-              : 'Où envoyer votre billet ?',
+              ? tr('Où envoyer vos billets ?')
+              : tr('Où envoyer votre billet ?'),
           key: _cleEmail,
           style: titre(24),
         ),
@@ -501,10 +519,14 @@ class _PagePaiementState extends State<PagePaiement>
         Champ(
           controle: _email,
           focus: _focusEmail,
-          label: 'Adresse e-mail',
-          indice: _c.emailExige ? 'Votre e-mail' : 'Votre e-mail (facultatif)',
+          label: tr('Adresse e-mail'),
+          indice: _c.emailExige
+              ? tr('Votre e-mail')
+              : tr('Votre e-mail (facultatif)'),
           erreur: _erreurEmail,
-          aide: 'Il sert aussi à les retrouver si vous changez de téléphone.',
+          aide: tr(
+            'Il sert aussi à les retrouver si vous changez de téléphone.',
+          ),
           change: (v) {
             widget.service.portefeuille.email = v;
             if (_erreurEmail.isNotEmpty) setState(() => _erreurEmail = '');
@@ -513,21 +535,21 @@ class _PagePaiementState extends State<PagePaiement>
         const SizedBox(height: 28),
         Text(
           _gratuit
-              ? 'Vos places sont gratuites'
-              : 'Comment voulez-vous payer ?',
+              ? tr('Vos places sont gratuites')
+              : tr('Comment voulez-vous payer ?'),
           style: titre(24),
         ),
         const SizedBox(height: 6),
         Text.rich(
           TextSpan(
             text: _c.sieges.length > 1
-                ? 'Vos places sont gardées encore '
-                : 'Votre place est gardée encore ',
+                ? tr('Vos places sont gardées encore ')
+                : tr('Votre place est gardée encore '),
             children: [
               TextSpan(
                 text: temps,
-                style: const TextStyle(
-                  color: C.rouge,
+                style: TextStyle(
+                  color: C.accent,
                   fontWeight: FontWeight.w600,
                   fontFeatures: [FontFeature.tabularFigures()],
                 ),
@@ -549,7 +571,7 @@ class _PagePaiementState extends State<PagePaiement>
               ),
               child: Text(
                 _avis!,
-                style: texte(14, gras: true, couleur: const Color(0xFFB3112B)),
+                style: texte(14, gras: true, couleur: C.alerte),
               ),
             ),
           ),
@@ -560,17 +582,17 @@ class _PagePaiementState extends State<PagePaiement>
             width: double.infinity,
             child: Bouton(
               _c.sieges.length > 1
-                  ? 'Recevoir mes billets'
-                  : 'Recevoir mon billet',
+                  ? tr('Recevoir mes billets')
+                  : tr('Recevoir mon billet'),
               onTap: () {
                 if (_emailPret()) unawaited(_payer());
               },
             ),
           )
         else if (_sansReseau) ...[
-          Text('Pas de connexion.', style: texte(15)),
+          Text(tr('Pas de connexion.'), style: texte(15)),
           const SizedBox(height: 12),
-          Bouton('Réessayer', onTap: _lireMoyens),
+          Bouton(tr('Réessayer'), onTap: _lireMoyens),
         ] else if (moyens == null)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 24),
@@ -578,7 +600,9 @@ class _PagePaiementState extends State<PagePaiement>
           )
         else if (moyens.isEmpty)
           Text(
-            'Le paiement est momentanément indisponible. Réessayez dans quelques minutes.',
+            tr(
+              'Le paiement est momentanément indisponible. Réessayez dans quelques minutes.',
+            ),
             style: texte(15),
           )
         else ...[
@@ -602,8 +626,8 @@ class _PagePaiementState extends State<PagePaiement>
             Padding(
               padding: const EdgeInsets.only(top: 14),
               child: Text(
-                'Paiement d’essai : aucun argent ne circule.',
-                style: texte(13, couleur: C.rouge, gras: true),
+                tr('Paiement d’essai : aucun argent ne circule.'),
+                style: texte(13, couleur: C.accent, gras: true),
               ),
             ),
         ],
@@ -623,9 +647,9 @@ class _PagePaiementState extends State<PagePaiement>
         ),
         const SizedBox(width: 12),
         Text(
-          somme == 0 ? 'Gratuit' : francs(somme),
+          somme == 0 ? tr('Gratuit') : francs(somme),
           style: fort
-              ? titre(22, couleur: C.rouge)
+              ? titre(22, couleur: C.accent)
               : texte(14, couleur: C.doux, gras: true),
         ),
       ],
@@ -633,7 +657,7 @@ class _PagePaiementState extends State<PagePaiement>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Votre commande', style: titre(24)),
+        Text(tr('Votre commande'), style: titre(24)),
         const SizedBox(height: 14),
         for (final l in _c.lots)
           Padding(
@@ -642,7 +666,7 @@ class _PagePaiementState extends State<PagePaiement>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Semantics(
-                  label: '${l.nombre} fois',
+                  label: tr('{0} fois', [l.nombre]),
                   excludeSemantics: true,
                   child: Container(
                     constraints: const BoxConstraints(minWidth: 50),
@@ -650,7 +674,7 @@ class _PagePaiementState extends State<PagePaiement>
                     padding: const EdgeInsets.symmetric(horizontal: 8),
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      color: C.vin,
+                      color: C.bandeau,
                       borderRadius: BorderRadius.circular(14),
                     ),
                     child: Text(
@@ -669,8 +693,8 @@ class _PagePaiementState extends State<PagePaiement>
                       Text(
                         [
                           l.ou,
-                          if (l.nombre > 1 && l.prix > 0)
-                            '${francs(l.prix)} la place',
+                          if (l.nombre > 1 && l.plein > 0)
+                            tr('{0} la place', [francs(l.plein)]),
                         ].join('\n'),
                         style: texte(13.5, couleur: C.doux),
                       ),
@@ -679,19 +703,23 @@ class _PagePaiementState extends State<PagePaiement>
                 ),
                 const SizedBox(width: 12),
                 Text(
-                  l.total == 0 ? 'Gratuit' : francs(l.total),
+                  l.total == 0 ? tr('Gratuit') : francs(l.total),
                   style: titre(18, hauteur: 1.2),
                 ),
               ],
             ),
           ),
-        if (_c.frais > 0) ...[
-          ligne('Frais de commande', _c.frais),
+        if (CodePromo.utile(_c)) ...[
+          CodePromo(_c, service: widget.service, fait: _nouveauPrix),
           const SizedBox(height: 14),
         ],
-        const Divider(height: 1, color: C.trait),
+        if (_c.frais > 0) ...[
+          ligne(tr('Frais de commande'), _c.frais),
+          const SizedBox(height: 14),
+        ],
+        Divider(height: 1, color: C.trait),
         const SizedBox(height: 14),
-        ligne('Total à payer', _c.total, fort: true),
+        ligne(tr('Total à payer'), _c.total, fort: true),
       ],
     );
   }
@@ -699,7 +727,7 @@ class _PagePaiementState extends State<PagePaiement>
   /// Une petite carte aux couleurs de l'opérateur.
   Widget _embleme(Moyen m, {double l = 66}) {
     final (nom, fond, encre) =
-        _operateurs[m.code] ?? (m.carte ? '' : m.nom, C.vin, Colors.white);
+        _operateurs[m.code] ?? (m.carte ? '' : m.nom, C.bandeau, Colors.white);
     return ExcludeSemantics(
       child: Transform.rotate(
         angle: -.09,
@@ -734,11 +762,11 @@ class _PagePaiementState extends State<PagePaiement>
     final nom = m.libelle
         ? Text(m.nom, style: texte(15.5, gras: true, hauteur: 1.2))
         : Semantics(label: m.nom, child: const SizedBox(height: 18));
-    const suite = Dessin(
+    final suite = Dessin(
       Icone.fleche,
       taille: 19,
       trait: 2.2,
-      couleur: C.rouge,
+      couleur: C.accent,
     );
     return Appui(
       creux: .96,
@@ -747,9 +775,9 @@ class _PagePaiementState extends State<PagePaiement>
         constraints: BoxConstraints(minHeight: m.carte ? 82 : 122),
         padding: const EdgeInsets.fromLTRB(16, 16, 14, 14),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: C.carte,
           borderRadius: BorderRadius.circular(22),
-          border: Border.all(color: const Color(0x1F2A060C), width: 1.5),
+          border: Border.all(color: C.voile(0x1F), width: 1.5),
           boxShadow: const [
             BoxShadow(
               color: Color(0x122A060C),
@@ -771,7 +799,7 @@ class _PagePaiementState extends State<PagePaiement>
                         nom,
                         const SizedBox(height: 3),
                         Text(
-                          'Sur une page sécurisée',
+                          tr('Sur une page sécurisée'),
                           style: texte(12.5, couleur: C.doux, hauteur: 1.2),
                         ),
                       ],
@@ -801,8 +829,8 @@ class _PagePaiementState extends State<PagePaiement>
 
   // ---------- Panneau du bas ----------
   Widget _bas() => Container(
-    decoration: const BoxDecoration(
-      color: Colors.white,
+    decoration: BoxDecoration(
+      color: C.carte,
       borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
     ),
     child: SafeArea(
@@ -818,7 +846,7 @@ class _PagePaiementState extends State<PagePaiement>
               height: 5,
               margin: const EdgeInsets.only(bottom: 10),
               decoration: BoxDecoration(
-                color: const Color(0x262A060C),
+                color: C.voile(0x26),
                 borderRadius: BorderRadius.circular(5),
               ),
             ),
@@ -842,14 +870,14 @@ class _PagePaiementState extends State<PagePaiement>
           const SizedBox(width: 14),
           Expanded(child: Text(m.nom, style: titre(20))),
           Appui(
-            label: 'Fermer',
+            label: tr('Fermer'),
             creux: .9,
             onTap: _retour,
             child: Container(
               width: 44,
               height: 44,
               alignment: Alignment.center,
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 color: C.poudre,
                 shape: BoxShape.circle,
               ),
@@ -863,7 +891,10 @@ class _PagePaiementState extends State<PagePaiement>
         Padding(
           padding: const EdgeInsets.only(bottom: 18),
           child: Text(
-            'Vous entrerez votre carte sur la page sécurisée de ${m.prestataire}. 8Tickets ne voit jamais son numéro.',
+            tr(
+              'Vous entrerez votre carte sur la page sécurisée de {0}. 8Tickets ne voit jamais son numéro.',
+              [m.prestataire],
+            ),
             style: texte(15, couleur: C.doux),
           ),
         )
@@ -877,12 +908,14 @@ class _PagePaiementState extends State<PagePaiement>
               liveRegion: true,
               child: Text(
                 _erreur.isEmpty
-                    ? 'Vous validerez sur la page sécurisée de ${m.prestataire}.'
+                    ? tr('Vous validerez sur la page sécurisée de {0}.', [
+                        m.prestataire,
+                      ])
                     : _erreur,
                 style: texte(
                   13,
                   gras: _erreur.isNotEmpty,
-                  couleur: _erreur.isEmpty ? C.doux : C.rouge,
+                  couleur: _erreur.isEmpty ? C.doux : C.accent,
                 ),
               ),
             ),
@@ -903,7 +936,7 @@ class _PagePaiementState extends State<PagePaiement>
         const SizedBox(height: 4),
       ],
       Bouton(
-        'Payer ${francs(_c.total)}',
+        tr('Payer {0}', [francs(_c.total)]),
         onTap: m.carte || (_numero.length == 10 && _erreur.isEmpty)
             ? _payer
             : null,
@@ -921,7 +954,9 @@ class _PagePaiementState extends State<PagePaiement>
           fontFeatures: const [FontFeature.tabularFigures()],
         );
     return Semantics(
-      label: 'Numéro Mobile Money : ${saisi.isEmpty ? 'vide' : saisi}',
+      label: tr('Numéro Mobile Money : {0}', [
+        saisi.isEmpty ? tr('vide') : saisi,
+      ]),
       excludeSemantics: true,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 300),
@@ -932,7 +967,7 @@ class _PagePaiementState extends State<PagePaiement>
           color: C.poudre,
           borderRadius: BorderRadius.circular(18),
           border: Border.all(
-            color: _erreur.isEmpty ? Colors.transparent : C.rouge,
+            color: _erreur.isEmpty ? Colors.transparent : C.accent,
             width: 2,
           ),
         ),
@@ -949,12 +984,12 @@ class _PagePaiementState extends State<PagePaiement>
                   width: 2,
                   height: 28,
                   margin: const EdgeInsets.symmetric(horizontal: 3),
-                  color: C.rouge.withValues(alpha: k < .5 ? 0 : 1),
+                  color: C.accent.withValues(alpha: k < .5 ? 0 : 1),
                 ),
               ),
               Text(
                 _parDeux('0700000000').substring(saisi.length),
-                style: chiffres.copyWith(color: const Color(0x402A060C)),
+                style: chiffres.copyWith(color: C.voile(0x40)),
               ),
             ],
           ),
@@ -964,18 +999,18 @@ class _PagePaiementState extends State<PagePaiement>
   }
 
   Widget _bouton(String t) => Appui(
-    label: t == '<' ? 'Effacer' : t,
+    label: t == '<' ? tr('Effacer') : t,
     creux: .92,
     onTap: () => _touche(t),
     child: Container(
       height: 52,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: const Color(0x0D2A060C),
+        color: C.voile(0x0D),
         borderRadius: BorderRadius.circular(16),
       ),
       child: t == '<'
-          ? const Dessin(Icone.effacer, taille: 26, couleur: C.vin, trait: 2)
+          ? Dessin(Icone.effacer, taille: 26, couleur: C.vin, trait: 2)
           : Text(t, style: titre(24)),
     ),
   );
@@ -1002,7 +1037,7 @@ class _PagePaiementState extends State<PagePaiement>
             SizedBox(
               width: double.infinity,
               child: Bouton(
-                'Choisir d’autres places',
+                tr('Choisir d’autres places'),
                 onTap: () => Navigator.of(context).pop(),
               ),
             )
@@ -1013,7 +1048,7 @@ class _PagePaiementState extends State<PagePaiement>
             SizedBox(
               width: double.infinity,
               child: Bouton(
-                'Aller à Mes billets',
+                tr('Aller à Mes billets'),
                 clair: true,
                 onTap: () {
                   widget.service.portefeuille.onglet.value = 1;
@@ -1026,13 +1061,16 @@ class _PagePaiementState extends State<PagePaiement>
             const SizedBox(height: 18),
             SizedBox(
               width: double.infinity,
-              child: Bouton('Reprendre le paiement', onTap: _chezPrestataire),
+              child: Bouton(
+                tr('Reprendre le paiement'),
+                onTap: _chezPrestataire,
+              ),
             ),
             const SizedBox(height: 10),
             SizedBox(
               width: double.infinity,
               child: Bouton(
-                'Choisir un autre moyen',
+                tr('Choisir un autre moyen'),
                 clair: true,
                 onTap: _autreMoyen,
               ),

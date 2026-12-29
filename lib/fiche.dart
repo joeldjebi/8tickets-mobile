@@ -15,7 +15,9 @@ import 'sortie.dart';
 import 'talon.dart';
 import 'teintes.dart';
 import 'theme.dart';
+import 'vendre.dart';
 import 'vue_salle.dart';
+import 'langue.dart';
 
 /// La page d'un événement : l'affiche sur scène, la date en billet, puis la vraie salle.
 class PageFiche extends StatefulWidget {
@@ -85,6 +87,11 @@ class _PageFicheState extends State<PageFiche> {
     ),
   );
 
+  Future<bool> _partager() async {
+    if (await partager(_e) && mounted) dire(context, tr('Lien copié.'));
+    return true;
+  }
+
   void _allumer(int i) {
     setState(() => _cat = _cat == i ? -1 : i);
     _regard
@@ -110,7 +117,7 @@ class _PageFicheState extends State<PageFiche> {
   Widget build(BuildContext context) {
     final marges = MediaQuery.paddingOf(context);
     return AnnotatedRegion(
-      value: _surBlanc ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light,
+      value: _surBlanc ? C.barres : SystemUiOverlayStyle.light,
       child: Scaffold(
         body: AvecTeintes(
           _e,
@@ -141,15 +148,15 @@ class _PageFicheState extends State<PageFiche> {
                 left: 14,
                 top: marges.top + 4,
                 child: Appui(
-                  label: 'Retour à l’agenda',
+                  label: tr('Retour à l’agenda'),
                   creux: .9,
                   onTap: () => Navigator.of(context).pop(),
                   child: Container(
                     width: 46,
                     height: 46,
                     alignment: Alignment.center,
-                    decoration: const BoxDecoration(
-                      color: Colors.white,
+                    decoration: BoxDecoration(
+                      color: C.carte,
                       shape: BoxShape.circle,
                       boxShadow: [
                         BoxShadow(
@@ -159,11 +166,7 @@ class _PageFicheState extends State<PageFiche> {
                         ),
                       ],
                     ),
-                    child: const Dessin(
-                      Icone.retour,
-                      couleur: C.vin,
-                      trait: 2.4,
-                    ),
+                    child: Dessin(Icone.retour, couleur: C.vin, trait: 2.4),
                   ),
                 ),
               ),
@@ -178,13 +181,13 @@ class _PageFicheState extends State<PageFiche> {
                 right: 0,
                 bottom: 0,
                 height: max(marges.bottom - 8, 14) + 104,
-                child: const IgnorePointer(
+                child: IgnorePointer(
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
-                        colors: [Color(0x00FFFFFF), Colors.white],
+                        colors: [C.fond.withValues(alpha: 0), C.fond],
                         stops: [0, .55],
                       ),
                     ),
@@ -217,8 +220,8 @@ class _PageFicheState extends State<PageFiche> {
             height: haut + 56,
             padding: EdgeInsets.fromLTRB(72, haut, 72, 0),
             alignment: Alignment.centerLeft,
-            decoration: const BoxDecoration(
-              color: Colors.white,
+            decoration: BoxDecoration(
+              color: C.fond,
               border: Border(bottom: BorderSide(color: C.trait)),
             ),
             child: Text(
@@ -234,7 +237,7 @@ class _PageFicheState extends State<PageFiche> {
   );
 
   Widget _corps(Teintes t, double marge) => ColoredBox(
-    color: Colors.white,
+    color: C.fond,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -245,8 +248,8 @@ class _PageFicheState extends State<PageFiche> {
             Container(
               margin: const EdgeInsets.only(top: 24),
               height: 40,
-              decoration: const BoxDecoration(
-                color: Colors.white,
+              decoration: BoxDecoration(
+                color: C.fond,
                 borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
               ),
             ),
@@ -262,25 +265,55 @@ class _PageFicheState extends State<PageFiche> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                _e.description,
+                _e.annulation == null
+                    ? _e.description
+                    : '${tr('Cet événement est annulé.')} ${_e.annulation}',
                 style: texte(
                   17,
-                  couleur: const Color(0xDD2A060C),
+                  gras: _e.annulation != null,
+                  couleur: C.vin.withValues(alpha: .87),
                   hauteur: 1.45,
                 ),
               ),
               const SizedBox(height: 8),
               Text(
-                'Organisé par ${_e.organisateur}',
+                tr('Organisé par {0}', [_e.organisateur]),
                 style: texte(13.5, couleur: C.doux),
               ),
-              _section('La salle', '${_e.lieu}, ${_e.commune}'),
+              if (_e.annulation == null) ...[
+                const SizedBox(height: 16),
+                Gestes([
+                  Geste(
+                    Icone.partage,
+                    'WhatsApp',
+                    onTap: () => surWhatsApp(_e),
+                  ),
+                  Geste(Icone.fleche, tr('Envoyer le lien'), onTap: _partager),
+                  Geste(
+                    Icone.agenda,
+                    tr('Ajouter à mon agenda'),
+                    onTap: () => dansAgenda(_e),
+                  ),
+                ]),
+              ],
+              if (Attente.utile(_e)) Attente(_e, service: widget.service),
+              _section(tr('La salle'), '${_e.lieu}, ${_e.commune}'),
+              Gestes([
+                Geste(
+                  Icone.repere,
+                  tr('Itinéraire'),
+                  onTap: () => itineraire(_e),
+                ),
+              ]),
+              const SizedBox(height: 14),
               _salle(t),
               _section(
-                'Les places',
+                tr('Les places'),
                 _e.placesLibres
-                    ? 'Places non numérotées : vous vous installez librement dans votre catégorie.'
-                    : 'Touchez un prix pour voir où vous serez.',
+                    ? tr(
+                        'Places non numérotées : vous vous installez librement dans votre catégorie.',
+                      )
+                    : tr('Touchez un prix pour voir où vous serez.'),
               ),
               for (final (i, c) in _e.categories.indexed) _prix(i, c),
             ],
@@ -312,10 +345,10 @@ class _PageFicheState extends State<PageFiche> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Début à ${heure(_e.debut)}', style: titre(18)),
+                  Text(tr('Début à {0}', [heure(_e.debut)]), style: titre(18)),
                   const SizedBox(height: 4),
                   Text(
-                    'Portes à ${heure(_e.portes)}',
+                    tr('Portes à {0}', [heure(_e.portes)]),
                     style: texte(13.5, couleur: C.doux),
                   ),
                 ],
@@ -327,10 +360,10 @@ class _PageFicheState extends State<PageFiche> {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             if (j > 0) ...[
-              Text('Dans', style: texte(11, couleur: C.doux, gras: true)),
-              Text('$j', style: titre(30, couleur: C.rouge, hauteur: 1)),
+              Text(tr('Dans'), style: texte(11, couleur: C.doux, gras: true)),
+              Text('$j', style: titre(30, couleur: C.accent, hauteur: 1)),
               Text(
-                j > 1 ? 'jours' : 'jour',
+                j > 1 ? tr('jours') : tr('jour'),
                 style: texte(11.5, gras: true, hauteur: 1.2),
               ),
             ] else
@@ -338,7 +371,7 @@ class _PageFicheState extends State<PageFiche> {
                 child: Text(
                   'Ce\njour',
                   textAlign: TextAlign.center,
-                  style: titre(22, couleur: C.rouge),
+                  style: titre(22, couleur: C.accent),
                 ),
               ),
           ],
@@ -393,7 +426,7 @@ class _PageFicheState extends State<PageFiche> {
                     child: IgnorePointer(
                       child: Semantics(
                         image: true,
-                        label: 'La salle en relief',
+                        label: tr('La salle en relief'),
                         child: TickerMode(
                           enabled: _salleVue,
                           child: VueSalle(
@@ -424,7 +457,7 @@ class _PageFicheState extends State<PageFiche> {
                         vertical: 10,
                       ),
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: C.carte,
                         borderRadius: BorderRadius.circular(99),
                       ),
                       child: Row(
@@ -438,8 +471,8 @@ class _PageFicheState extends State<PageFiche> {
                           const SizedBox(width: 8),
                           Text(
                             r.depuis == null
-                                ? 'S’asseoir pour voir'
-                                : 'Quitter cette vue',
+                                ? tr('S’asseoir pour voir')
+                                : tr('Quitter cette vue'),
                             style: texte(14, gras: true),
                           ),
                         ],
@@ -465,7 +498,7 @@ class _PageFicheState extends State<PageFiche> {
           curve: douceur,
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
           decoration: BoxDecoration(
-            color: choisie ? C.vin : C.poudre,
+            color: choisie ? C.choix : C.poudre,
             borderRadius: BorderRadius.circular(18),
           ),
           child: Row(
@@ -478,8 +511,8 @@ class _PageFicheState extends State<PageFiche> {
                   borderRadius: BorderRadius.circular(6),
                   border: Border.all(
                     color: choisie
-                        ? const Color(0x66FFFFFF)
-                        : const Color(0x332A060C),
+                        ? C.surChoix.withValues(alpha: .4)
+                        : C.voile(0x33),
                     width: 1.5,
                   ),
                 ),
@@ -491,14 +524,14 @@ class _PageFicheState extends State<PageFiche> {
                   style: texte(
                     16,
                     gras: true,
-                    couleur: choisie ? Colors.white : C.vin,
+                    couleur: choisie ? C.surChoix : C.vin,
                   ),
                 ),
               ),
               const SizedBox(width: 12),
               Text(
-                c.prix == 0 ? 'Gratuit' : francs(c.prix),
-                style: titre(20, couleur: choisie ? Colors.white : C.vin),
+                c.prix == 0 ? tr('Gratuit') : francs(c.prix),
+                style: titre(20, couleur: choisie ? C.surChoix : C.vin),
               ),
             ],
           ),
@@ -514,7 +547,7 @@ class _PageFicheState extends State<PageFiche> {
     return Container(
       padding: const EdgeInsets.fromLTRB(22, 8, 8, 8),
       decoration: BoxDecoration(
-        color: C.vin,
+        color: C.bandeau,
         borderRadius: BorderRadius.circular(28),
         boxShadow: const [
           BoxShadow(
@@ -534,7 +567,7 @@ class _PageFicheState extends State<PageFiche> {
               children: [
                 if (prix > 0)
                   Text(
-                    c?.nom ?? 'dès',
+                    c?.nom ?? tr('dès'),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: texte(
@@ -546,7 +579,7 @@ class _PageFicheState extends State<PageFiche> {
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   child: Text(
-                    prix > 0 ? francs(prix) : 'Gratuit',
+                    prix > 0 ? francs(prix) : tr('Gratuit'),
                     style: titre(20, couleur: Colors.white, hauteur: 1.1),
                   ),
                 ),
@@ -558,14 +591,20 @@ class _PageFicheState extends State<PageFiche> {
             flex: 5,
             child: _e.venteOuverte
                 ? Bouton(
-                    'Prendre mes places',
+                    tr('Prendre mes places'),
                     icone: Icone.fleche,
                     onTap: _places,
                   )
                 : Bouton(
-                    _e.ouverture == null
-                        ? 'Vente fermée'
-                        : 'Vente le ${_e.ouverture!.day} ${mois(_e.ouverture!)} à ${heure(_e.ouverture!)}',
+                    _e.annulation != null
+                        ? tr('Annulé')
+                        : _e.ouverture == null
+                        ? tr('Vente fermée')
+                        : tr('Vente le {0} {1} à {2}', [
+                            _e.ouverture!.day,
+                            mois(_e.ouverture!),
+                            heure(_e.ouverture!),
+                          ]),
                     onTap: null,
                   ),
           ),

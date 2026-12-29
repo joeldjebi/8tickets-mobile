@@ -2,9 +2,10 @@ import 'dart:math';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
+import 'affichage.dart';
 import 'agenda.dart';
+import 'avis.dart';
 import 'billet.dart';
 import 'briques.dart';
 import 'evenement.dart';
@@ -16,6 +17,7 @@ import 'retrouver.dart';
 import 'service.dart';
 import 'talon.dart';
 import 'theme.dart';
+import 'langue.dart';
 
 /// Les deux onglets de l'app.
 class Accueil extends StatefulWidget {
@@ -62,7 +64,11 @@ class _AccueilState extends State<Accueil> {
     final r = cible.value;
     if (r == null) return;
     final a = _p.billets
-        .where((a) => a.commande.payee && repere(a.commande.jeton) == r)
+        .where(
+          (a) =>
+              (a.commande.payee || a.commande.annulee) &&
+              repere(a.commande.jeton) == r,
+        )
         .firstOrNull;
     if (a == null) return;
     cible.value = null;
@@ -96,7 +102,7 @@ class _AccueilState extends State<Accueil> {
 
   @override
   Widget build(BuildContext context) => AnnotatedRegion(
-    value: SystemUiOverlayStyle.dark,
+    value: C.barres,
     child: ListenableBuilder(
       listenable: Listenable.merge([_p, _p.onglet]),
       builder: (context, _) {
@@ -242,9 +248,9 @@ class _Barre extends StatelessWidget {
               child: Container(
                 padding: const EdgeInsets.all(6),
                 decoration: BoxDecoration(
-                  color: const Color(0xE0FFFFFF),
+                  color: C.verre,
                   borderRadius: BorderRadius.circular(33),
-                  border: Border.all(color: const Color(0x99FFFFFF)),
+                  border: Border.all(color: C.verreBord),
                 ),
                 child: Stack(
                   children: [
@@ -273,8 +279,8 @@ class _Barre extends StatelessWidget {
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        bouton(0, Icone.agenda, 'Agenda'),
-                        bouton(1, Icone.billet, 'Mes billets', billets),
+                        bouton(0, Icone.agenda, tr('Agenda')),
+                        bouton(1, Icone.billet, tr('Mes billets'), billets),
                       ],
                     ),
                   ],
@@ -315,17 +321,20 @@ class PageBillets extends StatelessWidget {
                 MediaQuery.paddingOf(context).bottom + 24,
               ),
               children: [
-                Text('Mes billets', style: titre(34, hauteur: 1)),
+                Text(tr('Mes billets'), style: titre(34, hauteur: 1)),
                 const SizedBox(height: 8),
                 Text(switch (n) {
                   0 =>
                     l.any(_encore)
-                        ? 'Vous êtes entré. Bonne soirée !'
-                        : 'Aucune sortie à venir.',
-                  1 =>
+                        ? tr('Vous êtes entré. Bonne soirée !')
+                        : tr('Aucune sortie à venir.'),
+                  1 => tr(
                     '1 place prête pour l’entrée. Elle marche sans connexion.',
-                  _ =>
-                    '$n places prêtes pour l’entrée. Elles marchent sans connexion.',
+                  ),
+                  _ => tr(
+                    '{0} places prêtes pour l’entrée. Elles marchent sans connexion.',
+                    [n],
+                  ),
                 }, style: texte(15, couleur: C.doux)),
                 const SizedBox(height: 16),
                 for (final (i, a) in l.indexed) ...[
@@ -336,21 +345,36 @@ class PageBillets extends StatelessWidget {
                         top: i == 0 ? 0 : 10,
                         bottom: 12,
                       ),
-                      child: Text('Déjà passées', style: titre(20)),
+                      child: Text(tr('Déjà passées'), style: titre(20)),
                     ),
                   Padding(
                     padding: const EdgeInsets.only(bottom: 14),
-                    child: Montee(rang: i, child: _souche(context, a)),
+                    child: Montee(
+                      rang: i,
+                      child: avisPossible(a.evenement, a.commande)
+                          ? Column(
+                              children: [
+                                _souche(context, a),
+                                DonnerAvis(
+                                  portefeuille.avis,
+                                  a.evenement,
+                                  a.commande,
+                                ),
+                              ],
+                            )
+                          : _souche(context, a),
+                    ),
                   ),
                 ],
                 const SizedBox(height: 6),
                 Bouton(
-                  'Retrouver un autre billet',
+                  tr('Retrouver un autre billet'),
                   clair: true,
                   onTap: () => _retrouver(context),
                 ),
                 const SizedBox(height: 10),
                 ChoixNouveautes(service.nouveautes),
+                const ChoixAffichage(),
                 const Center(child: LiensLegaux()),
               ],
             ),
@@ -360,7 +384,7 @@ class PageBillets extends StatelessWidget {
   Widget _souche(BuildContext context, Achat a) {
     final e = a.evenement, n = a.commande.restantes;
     return Appui(
-      onTap: a.commande.payee
+      onTap: a.commande.payee || a.commande.annulee
           ? () => Navigator.of(context).push(
               MaterialPageRoute<void>(
                 fullscreenDialog: true,
@@ -392,8 +416,12 @@ class PageBillets extends StatelessWidget {
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      a.commande.aRembourser
-                          ? 'Paiement arrivé trop tard : nous allons vous rembourser.'
+                      a.commande.annulee
+                          ? '${tr('Événement annulé.')} ${a.commande.annulation}'
+                          : a.commande.aRembourser
+                          ? tr(
+                              'Paiement arrivé trop tard : nous allons vous rembourser.',
+                            )
                           : '${dateCourte(e.jour)} · ${heure(e.debut)}\n${e.lieu}',
                       maxLines: 3,
                       overflow: TextOverflow.ellipsis,
@@ -410,24 +438,29 @@ class PageBillets extends StatelessWidget {
                 ? [
                     FittedBox(
                       child: Text(
-                        francs(a.commande.total),
-                        style: titre(19, couleur: C.rouge),
+                        francs(a.commande.aRendre),
+                        style: titre(19, couleur: C.accent),
                       ),
                     ),
-                    Text('à rembourser', style: texte(11, gras: true)),
+                    Text(
+                      a.commande.rendu ? tr('remboursé') : tr('à rembourser'),
+                      style: texte(11, gras: true),
+                    ),
                   ]
+                : a.commande.annulee
+                ? [Text(tr('Annulé'), style: texte(12.5, gras: true))]
                 : a.commande.toutEntre
                 ? [
                     const Dessin(Icone.coche, taille: 26, trait: 3),
                     Text(
-                      n == 0 ? 'Envoyé' : 'Entré',
+                      n == 0 ? tr('Envoyé') : tr('Entré'),
                       style: texte(11.5, gras: true),
                     ),
                   ]
                 : [
-                    Text('$n', style: titre(24, couleur: C.rouge)),
+                    Text('$n', style: titre(24, couleur: C.accent)),
                     Text(
-                      n > 1 ? 'places' : 'place',
+                      n > 1 ? tr('places') : tr('place'),
                       style: texte(11.5, gras: true),
                     ),
                   ],
@@ -447,7 +480,7 @@ class PageBillets extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Mes billets', style: titre(34, hauteur: 1)),
+              Text(tr('Mes billets'), style: titre(34, hauteur: 1)),
               const SizedBox(height: 14),
               const Spacer(),
               Center(
@@ -455,21 +488,21 @@ class PageBillets extends StatelessWidget {
                   children: [
                     const Dessin(Icone.billet, taille: 56, trait: 1.4),
                     const SizedBox(height: 14),
-                    Text('Pas encore de billet', style: titre(22)),
+                    Text(tr('Pas encore de billet'), style: titre(22)),
                     const SizedBox(height: 8),
                     Text(
-                      'Vos places achetées apparaîtront ici.',
+                      tr('Vos places achetées apparaîtront ici.'),
                       textAlign: TextAlign.center,
                       style: texte(15, couleur: C.doux),
                     ),
                     const SizedBox(height: 22),
                     Bouton(
-                      'Voir l’agenda',
+                      tr('Voir l’agenda'),
                       onTap: () => portefeuille.onglet.value = 0,
                     ),
                     const SizedBox(height: 10),
                     Bouton(
-                      'Retrouver mes billets',
+                      tr('Retrouver mes billets'),
                       clair: true,
                       onTap: () => _retrouver(context),
                     ),
@@ -479,6 +512,7 @@ class PageBillets extends StatelessWidget {
               const Spacer(),
               const SizedBox(height: 14),
               ChoixNouveautes(service.nouveautes),
+              const ChoixAffichage(),
               const Center(child: LiensLegaux()),
               SizedBox(height: MediaQuery.paddingOf(context).bottom + 24),
             ],

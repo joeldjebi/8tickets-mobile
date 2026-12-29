@@ -6,6 +6,7 @@ import 'briques.dart';
 import 'evenement.dart';
 import 'service.dart';
 import 'theme.dart';
+import 'langue.dart';
 
 /// Places, Paiement, Billet : où l'on en est.
 class Etapes extends StatelessWidget {
@@ -25,7 +26,7 @@ class Etapes extends StatelessWidget {
     child: Row(
       children: [
         Appui(
-          label: icone == Icone.croix ? 'Fermer' : 'Retour',
+          label: icone == Icone.croix ? tr('Fermer') : tr('Retour'),
           creux: .9,
           onTap: onRetour,
           child: Container(
@@ -33,18 +34,18 @@ class Etapes extends StatelessWidget {
             height: 46,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: C.carte,
               shape: BoxShape.circle,
-              border: Border.all(color: const Color(0x222A060C), width: 1.5),
+              border: Border.all(color: C.voile(0x22), width: 1.5),
             ),
             child: Dessin(icone, couleur: C.vin, trait: 2.4),
           ),
         ),
         const SizedBox(width: 10),
-        for (final (i, nom) in const [
-          'Places',
-          'Paiement',
-          'Billet',
+        for (final (i, nom) in [
+          tr('Places'),
+          tr('Paiement'),
+          tr('Billet'),
         ].indexed) ...[
           if (i > 0) const SizedBox(width: 6),
           Expanded(
@@ -58,7 +59,7 @@ class Etapes extends StatelessWidget {
                     clipBehavior: Clip.antiAlias,
                     alignment: Alignment.centerLeft,
                     decoration: BoxDecoration(
-                      color: const Color(0x182A060C),
+                      color: C.voile(0x18),
                       borderRadius: BorderRadius.circular(4),
                     ),
                     child: TweenAnimationBuilder<double>(
@@ -86,8 +87,8 @@ class Etapes extends StatelessWidget {
                       couleur: i == etape
                           ? C.vin
                           : i < etape
-                          ? C.rouge
-                          : const Color(0x992A060C),
+                          ? C.accent
+                          : C.voile(0x99),
                     ),
                   ),
                 ],
@@ -264,7 +265,7 @@ class _TalonState extends State<Talon> with TickerProviderStateMixin {
                               ? Padding(
                                   padding: const EdgeInsets.only(top: 3),
                                   child: Text(
-                                    'Aucune place choisie',
+                                    tr('Aucune place choisie'),
                                     style: texte(12.5, couleur: C.doux),
                                   ),
                                 )
@@ -286,10 +287,13 @@ class _TalonState extends State<Talon> with TickerProviderStateMixin {
             droite: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Text('Total', style: texte(11, couleur: C.doux, gras: true)),
+                Text(
+                  tr('Total'),
+                  style: texte(11, couleur: C.doux, gras: true),
+                ),
                 Montant(
                   widget.total,
-                  style: titre(19, couleur: C.rouge, hauteur: 1.1),
+                  style: titre(19, couleur: C.accent, hauteur: 1.1),
                 ),
               ],
             ),
@@ -454,14 +458,11 @@ class FormeBillet extends StatelessWidget {
           right: 82,
           top: haut ? -11 : null,
           bottom: haut ? null : -11,
-          child: const SizedBox(
+          child: SizedBox(
             width: 22,
             height: 22,
             child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: Colors.white,
-                shape: BoxShape.circle,
-              ),
+              decoration: BoxDecoration(color: C.fond, shape: BoxShape.circle),
             ),
           ),
         ),
@@ -515,7 +516,7 @@ class _Etiquette extends StatelessWidget {
     child: Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: C.carte,
         borderRadius: BorderRadius.circular(8),
         border: Border.all(color: const Color(0x33E31837)),
       ),

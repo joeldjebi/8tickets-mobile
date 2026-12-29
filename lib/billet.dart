@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'avis.dart';
 import 'briques.dart';
 import 'cle.dart';
 import 'commande.dart';
@@ -14,6 +15,8 @@ import 'portefeuille.dart';
 import 'service.dart';
 import 'talon.dart';
 import 'theme.dart';
+import 'langue.dart';
+import 'vendre.dart';
 
 /// Déroulé de l'impression, en secondes.
 const _duree = 7.4, _sortie = 1.95, _tampon = 2.1;
@@ -109,7 +112,7 @@ class _PageBilletState extends State<PageBillet>
     } on Refus catch (r) {
       erreur = r.message;
     } catch (_) {
-      erreur = 'Pas de connexion. Réessayez dans un instant.';
+      erreur = tr('Pas de connexion. Réessayez dans un instant.');
     }
     if (!mounted) return false;
     setState(() {
@@ -139,12 +142,14 @@ class _PageBilletState extends State<PageBillet>
     if (!parti || !mounted) return;
     await demander(
       context,
-      titre: 'Entrez le code',
-      phrase:
-          'Nous l’avons envoyé à ${envoi!.$2}. Regardez aussi dans les indésirables.',
-      nom: 'Code à 6 chiffres',
+      titre: tr('Entrez le code'),
+      phrase: tr(
+        'Nous l’avons envoyé à {0}. Regardez aussi dans les indésirables.',
+        [envoi!.$2],
+      ),
+      nom: tr('Code à 6 chiffres'),
       chiffres: true,
-      bouton: 'Mettre sur ce téléphone',
+      bouton: tr('Mettre sur ce téléphone'),
       suite: (v) async {
         final c = await widget.portefeuille.installer(
           widget.evenement,
@@ -162,11 +167,13 @@ class _PageBilletState extends State<PageBillet>
     final (bloc, place) = s.ou;
     await demander(
       context,
-      titre: 'Envoyer à un ami',
-      phrase:
-          '$bloc, $place quittera ce téléphone et n’ouvrira l’entrée que sur celui de votre ami.',
-      nom: 'E-mail de votre ami',
-      bouton: 'Envoyer le billet',
+      titre: tr('Envoyer à un ami'),
+      phrase: tr(
+        '{0}, {1} quittera ce téléphone et n’ouvrira l’entrée que sur celui de votre ami.',
+        [bloc, place],
+      ),
+      nom: tr('E-mail de votre ami'),
+      bouton: tr('Envoyer le billet'),
       suite: (v) async {
         final c = await widget.portefeuille.envoyer(
           widget.evenement,
@@ -190,6 +197,7 @@ class _PageBilletState extends State<PageBillet>
   Future<void> _relire() async {
     final etat = WidgetsBinding.instance.lifecycleState;
     if (_demande ||
+        _c.annulee ||
         _c.toutEntre ||
         (etat != null && etat != AppLifecycleState.resumed)) {
       return;
@@ -250,10 +258,10 @@ class _PageBilletState extends State<PageBillet>
   @override
   Widget build(BuildContext context) {
     final imprime = widget.imprime,
-        fond = imprime ? Colors.white : C.poudre,
+        fond = imprime ? C.fond : C.poudre,
         n = _c.sieges.length;
     return AnnotatedRegion(
-      value: SystemUiOverlayStyle.dark,
+      value: C.barres,
       child: Scaffold(
         backgroundColor: fond,
         body: Stack(
@@ -288,7 +296,7 @@ class _PageBilletState extends State<PageBillet>
                             child: Container(
                               height: 14,
                               decoration: BoxDecoration(
-                                color: C.vin,
+                                color: C.bandeau,
                                 borderRadius: BorderRadius.circular(14),
                                 boxShadow: const [
                                   BoxShadow(
@@ -314,7 +322,7 @@ class _PageBilletState extends State<PageBillet>
                           Expanded(
                             flex: 6,
                             child: Bouton(
-                              'Mes billets',
+                              tr('Mes billets'),
                               onTap: () => _fermer(1),
                             ),
                           ),
@@ -322,7 +330,7 @@ class _PageBilletState extends State<PageBillet>
                           Expanded(
                             flex: 5,
                             child: Bouton(
-                              'Agenda',
+                              tr('Agenda'),
                               clair: true,
                               onTap: () => _fermer(0),
                             ),
@@ -352,28 +360,36 @@ class _PageBilletState extends State<PageBillet>
     child: Row(
       children: [
         Appui(
-          label: 'Fermer le billet',
+          label: tr('Fermer le billet'),
           creux: .9,
           onTap: _fermer,
           child: Container(
             width: 46,
             height: 46,
             alignment: Alignment.center,
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              shape: BoxShape.circle,
-            ),
-            child: const Dessin(Icone.croix, couleur: C.vin, trait: 2.4),
+            decoration: BoxDecoration(color: C.carte, shape: BoxShape.circle),
+            child: Dessin(Icone.croix, couleur: C.vin, trait: 2.4),
           ),
         ),
         Expanded(
           child: Text(
-            _c.sieges.length > 1 ? 'Mes billets' : 'Mon billet',
+            _c.sieges.length > 1 ? tr('Mes billets') : tr('Mon billet'),
             textAlign: TextAlign.center,
             style: titre(17),
           ),
         ),
-        const SizedBox(width: 46),
+        Appui(
+          label: tr('Itinéraire vers la salle'),
+          creux: .9,
+          onTap: () => unawaited(itineraire(widget.evenement)),
+          child: Container(
+            width: 46,
+            height: 46,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(color: C.carte, shape: BoxShape.circle),
+            child: const Dessin(Icone.repere, trait: 2.2),
+          ),
+        ),
       ],
     ),
   );
@@ -415,12 +431,12 @@ class _PageBilletState extends State<PageBillet>
     return Container(
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: C.carte,
         borderRadius: BorderRadius.vertical(
           top: widget.imprime ? Radius.zero : const Radius.circular(26),
           bottom: const Radius.circular(26),
         ),
-        border: Border.all(color: const Color(0x1C2A060C)),
+        border: Border.all(color: C.voile(0x1C)),
         boxShadow: const [
           BoxShadow(
             color: Color(0x1F2A060C),
@@ -455,7 +471,7 @@ class _PageBilletState extends State<PageBillet>
                   ),
                 ),
                 Text(
-                  'BILLET ${i + 1}/${_c.sieges.length}',
+                  tr('BILLET {0}/{1}', [i + 1, _c.sieges.length]),
                   style: texte(
                     12,
                     couleur: Colors.white,
@@ -484,7 +500,7 @@ class _PageBilletState extends State<PageBillet>
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        '${dateLongue(e.jour)} à ${heure(e.debut)}',
+                        tr('{0} à {1}', [dateLongue(e.jour), heure(e.debut)]),
                         style: texte(13, couleur: C.doux),
                       ),
                     ],
@@ -504,7 +520,23 @@ class _PageBilletState extends State<PageBillet>
               child: Stack(
                 children: [
                   Positioned.fill(
-                    child: _c.renforce || s.envoye != null
+                    child: _c.annulee
+                        ? _etat(
+                            tr('Événement annulé'),
+                            [
+                              _c.annulation!,
+                              if (_c.rendu)
+                                tr('Nous vous avons remboursé {0}.', [
+                                  francs(_c.aRendre),
+                                ])
+                              else if (_c.aRembourser)
+                                tr(
+                                  'Nous vous remboursons {0}. Suivez-le dans « Mes billets ».',
+                                  [francs(_c.aRendre)],
+                                ),
+                            ].join(' '),
+                          )
+                        : _c.renforce || s.envoye != null
                         ? _renforce(i, s)
                         : _dessin(i, _qrs[i]),
                   ),
@@ -533,17 +565,23 @@ class _PageBilletState extends State<PageBillet>
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
             child: Column(
               children: [
-                _ligne(('Place', place), (bloc, s.categorie)),
+                _ligne((tr('Place'), place), (bloc, s.categorie)),
                 if (s.porte case final p?) ...[
                   const SizedBox(height: 10),
-                  _ligne(('Votre porte', p)),
+                  _ligne((tr('Votre porte'), trSite(p))),
                 ],
                 const SizedBox(height: 10),
                 _ligne(
-                  ('Salle', e.lieu),
+                  (tr('Salle'), e.lieu),
                   reste > 0
-                      ? ('Dans', reste > 1 ? '$reste jours' : '1 jour')
-                      : ('Date', reste == 0 ? 'Aujourd’hui' : 'Passé'),
+                      ? (
+                          tr('Dans'),
+                          reste > 1 ? tr('{0} jours', [reste]) : tr('1 jour'),
+                        )
+                      : (
+                          tr('Date'),
+                          reste == 0 ? tr('Aujourd’hui') : tr('Passé'),
+                        ),
                 ),
               ],
             ),
@@ -554,11 +592,23 @@ class _PageBilletState extends State<PageBillet>
   }
 
   Widget _dessin(int i, Qr qr) => Semantics(
-    label: 'QR code du billet ${i + 1} sur ${_c.sieges.length}',
+    label: tr('QR code du billet {0} sur {1}', [i + 1, _c.sieges.length]),
     image: true,
-    child: RepaintBoundary(
-      child: CustomPaint(
-        painter: _DessinQr(qr, _temps, balaye: widget.imprime && !_c.renforce),
+    // Toujours noir sur blanc, même en mode sombre : les lecteurs l'exigent.
+    child: Container(
+      padding: EdgeInsets.all(C.sombre ? 8 : 0),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(C.sombre ? 14 : 0),
+      ),
+      child: RepaintBoundary(
+        child: CustomPaint(
+          painter: _DessinQr(
+            qr,
+            _temps,
+            balaye: widget.imprime && !_c.renforce,
+          ),
+        ),
       ),
     ),
   );
@@ -567,11 +617,11 @@ class _PageBilletState extends State<PageBillet>
   Widget _renforce(int i, Siege s) {
     if (s.envoye case final v?) {
       return _etat(
-        'Billet envoyé',
+        tr('Billet envoyé'),
         v.a.isEmpty
-            ? 'Il est à une autre personne.'
-            : 'Il est maintenant à ${v.a}.',
-        bouton: v.reprenable && _ici ? 'Le reprendre' : null,
+            ? tr('Il est à une autre personne.')
+            : tr('Il est maintenant à {0}.', [v.a]),
+        bouton: v.reprenable && _ici ? tr('Le reprendre') : null,
         onTap: () => _faire(
           () => widget.portefeuille.reprendreEnvoi(
             widget.evenement,
@@ -585,29 +635,36 @@ class _PageBilletState extends State<PageBillet>
     if (s.entree != null) return const SizedBox();
     if (_sansCle) {
       return _etat(
-        'Téléphone non compatible',
-        'Présentez-vous au guichet avec le numéro et l’e-mail de l’achat.',
+        tr('Téléphone non compatible'),
+        tr('Présentez-vous au guichet avec le numéro et l’e-mail de l’achat.'),
       );
     }
     if (!_ici) {
       final ailleurs = _c.porteur != null;
       if (_cle == null || (!ailleurs && _occupe)) {
-        return _etat('Un instant', 'Nous préparons votre billet.');
+        return _etat(tr('Un instant'), tr('Nous préparons votre billet.'));
       }
       return _etat(
-        ailleurs ? 'Sur un autre téléphone' : 'Pas encore sur ce téléphone',
         ailleurs
-            ? 'Pour le mettre sur celui-ci, il faut un code reçu par e-mail.'
-            : 'Il faut du réseau une fois, pour le préparer.',
-        bouton: 'Utiliser ce téléphone',
+            ? tr('Sur un autre téléphone')
+            : tr('Pas encore sur ce téléphone'),
+        ailleurs
+            ? tr(
+                'Pour le mettre sur celui-ci, il faut un code reçu par e-mail.',
+              )
+            : tr('Il faut du réseau une fois, pour le préparer.'),
+        bouton: tr('Utiliser ce téléphone'),
         onTap: () => ailleurs ? _deplacer() : _installer(_cle!),
       );
     }
     if (!_visible) {
       final d = _c.apparition!;
       return _etat(
-        'Le QR code arrive',
-        'Il apparaîtra ici le ${dateLongue(d)} à ${heure(d)}, même sans réseau.',
+        tr('Le QR code arrive'),
+        tr('Il apparaîtra ici le {0} à {1}, même sans réseau.', [
+          dateLongue(d),
+          heure(d),
+        ]),
         icone: Icone.cadenas,
       );
     }
@@ -615,8 +672,10 @@ class _PageBilletState extends State<PageBillet>
       valueListenable: filme,
       builder: (_, vu, _) => vu
           ? _etat(
-              'Écran filmé',
-              'Arrêtez l’enregistrement ou le partage d’écran pour voir le QR code.',
+              tr('Écran filmé'),
+              tr(
+                'Arrêtez l’enregistrement ou le partage d’écran pour voir le QR code.',
+              ),
             )
           : _QrTournant(
               cle: _cle!,
@@ -643,12 +702,13 @@ class _PageBilletState extends State<PageBillet>
       child: FittedBox(
         fit: BoxFit.scaleDown,
         child: SizedBox(
-          width: 212,
+          // Un long motif prend plus de largeur, pour rester lisible.
+          width: phrase.length > 160 ? 300 : 212,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               if (icone != null) ...[
-                Dessin(icone, taille: 38, couleur: C.rouge),
+                Dessin(icone, taille: 38, couleur: C.accent),
                 const SizedBox(height: 10),
               ],
               Text(mot, textAlign: TextAlign.center, style: titre(20)),
@@ -724,7 +784,7 @@ class _PageBilletState extends State<PageBillet>
         borderRadius: BorderRadius.circular(10),
       ),
       child: Text(
-        widget.commande.total == 0 ? 'OFFERT' : 'PAYÉ',
+        widget.commande.total == 0 ? tr('OFFERT') : tr('PAYÉ'),
         style: titre(19, couleur: C.rouge, hauteur: 1),
       ),
     ),
@@ -742,7 +802,7 @@ class _PageBilletState extends State<PageBillet>
             width: i == _n ? 24 : 8,
             height: 8,
             decoration: BoxDecoration(
-              color: i == _n ? C.rouge : const Color(0x262A060C),
+              color: i == _n ? C.rouge : C.voile(0x26),
               borderRadius: BorderRadius.circular(5),
             ),
           ),
@@ -759,7 +819,7 @@ class _PageBilletState extends State<PageBillet>
         duration: Duration(milliseconds: calme(context) ? 0 : 500),
         curve: ressort,
         builder: (_, k, mot) => ColoredBox(
-          color: Colors.white.withValues(alpha: (.94 * k).clamp(0, .94)),
+          color: C.carte.withValues(alpha: (.94 * k).clamp(0, .94)),
           child: Transform.scale(scale: k, child: mot),
         ),
         child: FittedBox(
@@ -783,10 +843,10 @@ class _PageBilletState extends State<PageBillet>
                 ),
               ),
               const SizedBox(height: 12),
-              Text('Bienvenue !', style: titre(26)),
+              Text(tr('Bienvenue !'), style: titre(26)),
               const SizedBox(height: 4),
               Text(
-                'Entré à ${heure(h)}',
+                tr('Entré à {0}', [heure(h)]),
                 style: texte(15, couleur: C.doux, gras: true),
               ),
             ],
@@ -809,22 +869,29 @@ class _PageBilletState extends State<PageBillet>
               child: Text(
                 _erreur,
                 textAlign: TextAlign.center,
-                style: texte(13.5, gras: true, couleur: C.rouge),
+                style: texte(13.5, gras: true, couleur: C.accent),
               ),
             ),
           ),
-        if (_c.renforce && _ici && s.entree == null && s.envoye == null)
+        if (_c.renforce &&
+            _ici &&
+            !_c.annulee &&
+            s.entree == null &&
+            s.envoye == null)
           Appui(
             onTap: () => _envoyer(s),
             child: Padding(
               padding: const EdgeInsets.fromLTRB(20, 2, 20, 12),
               child: Text(
-                'Envoyer ce billet à un ami',
-                style: texte(15, gras: true, couleur: C.rouge),
+                tr('Envoyer ce billet à un ami'),
+                style: texte(15, gras: true, couleur: C.accent),
               ),
             ),
           ),
-        _reperes(),
+        if (avisPossible(widget.evenement, _c))
+          DonnerAvis(widget.portefeuille.avis, widget.evenement, _c)
+        else if (!_c.annulee)
+          _reperes(),
       ],
     );
   }
@@ -841,17 +908,13 @@ class _PageBilletState extends State<PageBillet>
             secondes: 1,
             dessine: (k, _) => _pastille(
               Icone.soleil,
-              'Luminosité au maximum',
-              fond: Color.lerp(
-                widget.imprime ? C.poudre : Colors.white,
-                const Color(0xFFFFF3B0),
-                k,
-              ),
+              tr('Luminosité au maximum'),
+              fond: Color.lerp(widget.imprime ? C.poudre : C.carte, C.eclat, k),
               lueur: k,
             ),
           ),
         if (!_c.renforce || _ici)
-          _pastille(Icone.horsLigne, 'Marche sans connexion'),
+          _pastille(Icone.horsLigne, tr('Marche sans connexion')),
       ],
     ),
   );
@@ -861,7 +924,7 @@ class _PageBilletState extends State<PageBillet>
         constraints: const BoxConstraints(minHeight: 40),
         padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
         decoration: BoxDecoration(
-          color: fond ?? (widget.imprime ? C.poudre : Colors.white),
+          color: fond ?? (widget.imprime ? C.poudre : C.carte),
           borderRadius: BorderRadius.circular(99),
           boxShadow: lueur == 0
               ? null
@@ -971,7 +1034,7 @@ class _Dechirure extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size s) {
-    final y = s.height / 2, trait = Paint()..color = const Color(0x2E2A060C);
+    final y = s.height / 2, trait = Paint()..color = C.voile(0x2E);
     for (var x = 18.0; x < s.width - 18; x += 11) {
       canvas.drawRect(Rect.fromLTWH(x, y - 1.25, 7, 2.5), trait);
     }
@@ -982,7 +1045,7 @@ class _Dechirure extends CustomPainter {
           Offset(x, y),
           12.5,
           Paint()
-            ..color = const Color(0x1C2A060C)
+            ..color = C.voile(0x1C)
             ..style = PaintingStyle.stroke,
         );
     }
@@ -1004,7 +1067,7 @@ class _DessinQr extends CustomPainter {
   void paint(Canvas canvas, Size s) {
     final t = temps.value * _duree,
         c = (s.width - 12) / qr.taille,
-        encre = Paint()..color = C.vin;
+        encre = Paint()..color = C.encre;
     final total = qr.points.length;
     for (final (i, (x, y)) in qr.points.indexed) {
       final k = ((t - 1.2 - .7 * i / total) / .3).clamp(0.0, 1.0);
@@ -1045,7 +1108,13 @@ class _DessinQr extends CustomPainter {
 class _Confettis extends CustomPainter {
   _Confettis(this.temps) : super(repaint: temps);
   final Animation<double> temps;
-  static const _couleurs = [C.rouge, C.rose, C.vin, Color(0xFFF2994A), C.rouge];
+  static const _couleurs = [
+    C.rouge,
+    C.rose,
+    C.encre,
+    Color(0xFFF2994A),
+    C.rouge,
+  ];
   static final _grains = () {
     final h = Random();
     return [

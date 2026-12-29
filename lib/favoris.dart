@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/timezone.dart' as tz;
 
 import 'evenement.dart';
+import 'langue.dart';
 
 /// Un message que le téléphone affichera seul, même app fermée et sans réseau.
 class Rappel {
@@ -27,15 +28,15 @@ List<Rappel> rappels(Iterable<Evenement> sorties, DateTime maintenant) => [
     if (!e.venteOuverte && (e.ouverture?.isAfter(maintenant) ?? false))
       Rappel(
         e.ouverture!,
-        'La vente est ouverte',
-        '${e.nom} : choisissez vos places.',
+        tr('La vente est ouverte'),
+        tr('{0} : choisissez vos places.', [e.nom]),
         e.slug,
       ),
     if (veille(e).isAfter(maintenant))
       Rappel(
         veille(e),
-        'C’est demain : ${e.nom}',
-        'Début à ${heure(e.debut)}, ${e.lieu}.',
+        tr('C’est demain : {0}', [e.nom]),
+        tr('Début à {0}, {1}.', [heure(e.debut), e.lieu]),
         e.slug,
       ),
   ],
@@ -114,18 +115,22 @@ class Cloche {
   }
 
   static const prefixeBillet = 'billet:';
-  static const _canalBillets = AndroidNotificationChannel(
-    'billets',
-    'Vos billets',
-    description: 'Billets prêts, QR code arrivé, date ou lieu changés.',
-    importance: Importance.high,
-  );
+  static AndroidNotificationChannel get _canalBillets =>
+      AndroidNotificationChannel(
+        'billets',
+        tr('Vos billets'),
+        description: tr('Billets prêts, QR code arrivé, date ou lieu changés.'),
+        importance: Importance.high,
+      );
 
-  static const _canalNouveautes = AndroidNotificationChannel(
-    'nouveautes',
-    'Nouveautés',
-    description: 'Nouvelles sorties et offres, si vous les avez demandées.',
-  );
+  static AndroidNotificationChannel get _canalNouveautes =>
+      AndroidNotificationChannel(
+        'nouveautes',
+        tr('Nouveautés'),
+        description: tr(
+          'Nouvelles sorties et offres, si vous les avez demandées.',
+        ),
+      );
 
   /// Android range chaque message dans une catégorie, à créer d'avance.
   Future<void> preparer() async {
@@ -249,10 +254,10 @@ class Cloche {
           payload: r.slug,
           scheduledDate: tz.TZDateTime.from(r.quand, tz.UTC),
           androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-          notificationDetails: const NotificationDetails(
+          notificationDetails: NotificationDetails(
             android: AndroidNotificationDetails(
               'rappels',
-              'Rappels de vos sorties',
+              tr('Rappels de vos sorties'),
               importance: Importance.high,
               priority: Priority.high,
               color: Color(0xFFE31837),

@@ -67,6 +67,8 @@ class Site {
   List<String> moyens = ['orange', 'card'];
   String statut = 'pending';
   bool echec = false;
+  String? annule;
+  bool rendu = false;
   int restent = 600;
   List<String?> entrees = [null, null];
 
@@ -103,6 +105,8 @@ class Site {
     'feeXof': 0,
     'totalXof': gratuit ? 0 : 30000,
     'failed': echec,
+    'cancelled': annule,
+    if (statut == 'refund') 'refund': {'amountXof': 30000, 'done': rendu},
     'emailRequired': emailExige,
     if (renforce) ...{'secured': true, 'revealAt': revele, 'device': porteur},
     'seats': [
@@ -178,6 +182,7 @@ class Site {
       });
     }
     if (p.endsWith('/tickets/screen')) {
+      if (annule != null) return dit({'message': 'Annulé.'}, 409);
       return dit(_etat());
     }
     if (p.endsWith('/device/code')) {
@@ -595,6 +600,53 @@ void main() {
     await passe(t, 8);
     expect(find.byType(PageBillet), findsOneWidget);
     expect(s.portefeuille.billets.single.commande.jeton, 'JETON');
+  });
+
+  testWidgets('événement annulé : le billet le dit, et le remboursement', (
+    t,
+  ) async {
+    final site = Site();
+    final s = await paiementSeul(t, site, (_) async {
+      site.statut = 'paid';
+      return 'REF1';
+    });
+    await payerOrange(t);
+    await passe(t, 6);
+    expect(find.byType(PageBillet), findsOneWidget);
+    site
+      ..annule = 'La salle est fermée.'
+      ..statut = 'refund';
+    await passe(t, 24);
+    expect(find.text('Événement annulé'), findsWidgets);
+    expect(
+      find.textContaining('La salle est fermée. Nous vous remboursons'),
+      findsWidgets,
+    );
+    site.rendu = true;
+    await s.portefeuille.reprendre();
+    expect(s.portefeuille.billets.single.commande.rendu, isTrue);
+    Navigator.of(t.element(find.byType(PageBillet))).popUntil((r) => r.isFirst);
+    s.portefeuille.onglet.value = 1;
+    await passe(t);
+    expect(find.text('remboursé'), findsOneWidget);
+    expect(find.textContaining('La salle est fermée.'), findsOneWidget);
+  });
+
+  testWidgets('billet d’un événement sorti de l’agenda : on redemande', (
+    t,
+  ) async {
+    final site = Site()..statut = 'paid';
+    final s = Service(MockClient(site.repond));
+    final e = Evenement.lire(site.evenement);
+    await s.portefeuille.garder(e, await s.commande('JETON'));
+    site
+      ..annule = 'La salle est fermée.'
+      ..statut = 'cancelled';
+    await s.portefeuille.rafraichir([e]);
+    expect(s.portefeuille.billets.single.commande.annulee, isFalse);
+    await s.portefeuille.rafraichir([]);
+    await t.pump(const Duration(seconds: 1));
+    expect(s.portefeuille.billets.single.commande.annulee, isTrue);
   });
 
   testWidgets('paiement fermé par le super admin', (t) async {
