@@ -192,12 +192,48 @@ private enum Cle {
   #endif
   private static var gardee: Prive?
 
+  /// Le trousseau garde la clé même si l'app est supprimée puis réinstallée : les billets
+  /// restent sur ce téléphone. Elle n'est ni sauvegardée ni recopiée sur un autre iPhone.
+  private static let place: [CFString: Any] = [
+    kSecClass: kSecClassGenericPassword,
+    kSecAttrService: "8tickets",
+    kSecAttrAccount: nom,
+  ]
+
+  /// Rien si le trousseau n'a pas de clé. Une erreur s'il ne peut pas répondre (téléphone
+  /// verrouillé) : il ne faut alors surtout pas en créer une autre.
+  private static func duTrousseau() throws -> Data? {
+    var demande = place
+    demande[kSecReturnData] = true
+    var trouve: CFTypeRef?
+    switch SecItemCopyMatching(demande as CFDictionary, &trouve) {
+    case errSecSuccess: return trouve as? Data
+    case errSecItemNotFound, errSecMissingEntitlement: return nil
+    case let e: throw NSError(domain: NSOSStatusErrorDomain, code: Int(e))
+    }
+  }
+
+  /// Au trousseau ; s'il refuse, dans les réglages de l'app, comme avant.
+  private static func ranger(_ c: Prive) {
+    SecItemDelete(place as CFDictionary)
+    var objet = place
+    objet[kSecValueData] = rangee(c)
+    objet[kSecAttrAccessible] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+    if SecItemAdd(objet as CFDictionary, nil) == errSecSuccess {
+      UserDefaults.standard.removeObject(forKey: nom)
+    } else {
+      UserDefaults.standard.set(rangee(c), forKey: nom)
+    }
+  }
+
   private static func cle() throws -> Prive {
     if let c = gardee { return c }
-    let garde = UserDefaults.standard
-    if let d = garde.data(forKey: nom) {
+    let auTrousseau = try duTrousseau()
+    // Les versions d'avant la rangeaient dans les réglages : la même clé passe au trousseau.
+    if let d = auTrousseau ?? UserDefaults.standard.data(forKey: nom) {
       do {
         let c = try lire(d)
+        if auTrousseau == nil { ranger(c) }
         gardee = c
         return c
       } catch {
@@ -206,7 +242,7 @@ private enum Cle {
       }
     }
     let c = try Prive()
-    garde.set(rangee(c), forKey: nom)
+    ranger(c)
     gardee = c
     return c
   }

@@ -647,11 +647,11 @@ class _PageBilletState extends State<PageBillet>
       }
       return _etat(
         ailleurs
-            ? tr('Sur un autre téléphone')
+            ? tr('Billet lié à un autre appareil')
             : tr('Pas encore sur ce téléphone'),
         ailleurs
             ? tr(
-                'Pour le mettre sur celui-ci, il faut un code reçu par e-mail.',
+                'C’est normal si vous avez réinstallé l’app ou ouvert le billet dans votre navigateur. Demandez un code par e-mail.',
               )
             : tr('Il faut du réseau une fois, pour le préparer.'),
         bouton: tr('Utiliser ce téléphone'),

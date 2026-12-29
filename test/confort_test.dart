@@ -154,7 +154,7 @@ void main() {
     expect(C.sombre, isFalse);
     expect(fond(t), Colors.white);
 
-    await t.tap(find.text('Apparence et langue'));
+    await t.tap(find.bySemanticsLabel('Réglages'));
     await passe(t);
     await t.tap(find.text('Sombre'));
     await passe(t);
@@ -193,7 +193,7 @@ void main() {
     expect(find.text('Leave a review'), findsOneWidget);
     // Le nom de la sortie est celui de l'organisateur.
     expect(find.text('Vieux Concert'), findsOneWidget);
-    await t.tap(find.text('Appearance and language'));
+    await t.tap(find.bySemanticsLabel('Settings'));
     await passe(t);
     await t.tap(find.text('Français'));
     await passe(t);
@@ -255,10 +255,12 @@ void main() {
         lettres: 1.3,
         garde: {'langue': l},
       );
-      for (final (lien, dedans) in [
-        ('Donner mon avis', 'Envoyer mon avis'),
-        ('Apparence et langue', 'Langue'),
-      ]) {
+      await t.tap(find.bySemanticsLabel(tr('Réglages')));
+      await passe(t);
+      expect(find.text(tr('Langue')), findsOneWidget);
+      t.state<NavigatorState>(find.byType(Navigator).first).pop();
+      await passe(t);
+      for (final (lien, dedans) in [('Donner mon avis', 'Envoyer mon avis')]) {
         await t.scrollUntilVisible(
           find.text(tr(lien)),
           120,

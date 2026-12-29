@@ -7,10 +7,8 @@ const anglais = <String, String>{
   'Mes billets': 'My tickets',
   'Vous êtes entré. Bonne soirée !': 'You’re in. Enjoy the show!',
   'Aucune sortie à venir.': 'Nothing coming up.',
-  '1 place prête pour l’entrée. Elle marche sans connexion.':
-      '1 ticket ready for the door. It works offline.',
-  '{0} places prêtes pour l’entrée. Elles marchent sans connexion.':
-      '{0} tickets ready for the door. They work offline.',
+  '1 place prête, même sans connexion': '1 ticket ready, even offline',
+  '{0} places prêtes, même sans connexion': '{0} tickets ready, even offline',
   'Déjà passées': 'Past events',
   'Retrouver un autre billet': 'Find another ticket',
   'Paiement arrivé trop tard : nous allons vous rembourser.':
@@ -34,11 +32,11 @@ const anglais = <String, String>{
   'Voir l’agenda': 'See what’s on',
   'Retrouver mes billets': 'Find my tickets',
 
-  // Apparence et langue
+  // Réglages
+  'Réglages': 'Settings',
   'Automatique': 'Automatic',
   'Clair': 'Light',
   'Sombre': 'Dark',
-  'Apparence et langue': 'Appearance and language',
   'Apparence': 'Appearance',
   'Langue': 'Language',
   'Automatique suit votre téléphone. Les textes des organisateurs restent dans leur langue.':
@@ -121,8 +119,8 @@ const anglais = <String, String>{
   'Un rappel avant celles que vous avez mises en favori.':
       'A reminder before the ones you saved.',
   'Être prévenu des nouveaux événements ?': 'Hear about new events?',
-  'Un message quand une nouvelle sortie arrive sur 8Tickets. Vous pouvez le couper dans « Mes billets ».':
-      'A message when a new event comes to 8Tickets. You can turn it off in “My tickets”.',
+  'Un message quand une nouvelle sortie arrive sur 8Tickets. Vous pouvez le couper dans les réglages de « Mes billets ».':
+      'A message when a new event comes to 8Tickets. You can turn it off in the “My tickets” settings.',
   'Oui, me prévenir': 'Yes, notify me',
   'Non merci': 'No thanks',
 
@@ -301,6 +299,8 @@ const anglais = <String, String>{
   'Numéro Mobile Money : {0}': 'Mobile Money number: {0}',
   'vide': 'empty',
   'Effacer': 'Delete',
+  'Effacer l’e-mail': 'Clear email',
+  'Effacer le numéro': 'Clear number',
   'Choisir d’autres places': 'Choose other seats',
   'Aller à Mes billets': 'Go to My tickets',
   'Reprendre le paiement': 'Resume payment',
@@ -350,10 +350,10 @@ const anglais = <String, String>{
       'Go to the ticket desk with the phone number and email used to buy it.',
   'Un instant': 'One moment',
   'Nous préparons votre billet.': 'We are preparing your ticket.',
-  'Sur un autre téléphone': 'On another phone',
+  'Billet lié à un autre appareil': 'Ticket linked to another device',
   'Pas encore sur ce téléphone': 'Not on this phone yet',
-  'Pour le mettre sur celui-ci, il faut un code reçu par e-mail.':
-      'To move it here, you need a code sent by email.',
+  'C’est normal si vous avez réinstallé l’app ou ouvert le billet dans votre navigateur. Demandez un code par e-mail.':
+      'This is normal if you reinstalled the app or opened the ticket in your browser. Request a code by email.',
   'Il faut du réseau une fois, pour le préparer.':
       'You need a connection once, to prepare it.',
   'Utiliser ce téléphone': 'Use this phone',

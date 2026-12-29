@@ -4,8 +4,11 @@ import 'package:flutter/material.dart';
 
 import 'briques.dart';
 import 'langue.dart';
+import 'nouveautes.dart';
 import 'reglages.dart';
+import 'service.dart';
 import 'theme.dart';
+import 'verrou.dart';
 
 String _mode(Mode m) => switch (m) {
   Mode.auto => tr('Automatique'),
@@ -20,59 +23,40 @@ String _parler(Parler p) => switch (p) {
   Parler.en => 'English',
 };
 
-/// Mode sombre et langue, sous « Mes billets ».
-class ChoixAffichage extends StatelessWidget {
-  const ChoixAffichage({super.key});
+/// Le bouton rond en face du titre « Mes billets ». Il ouvre tous les réglages de l'app.
+class BoutonReglages extends StatelessWidget {
+  const BoutonReglages(this.service, {super.key});
+  final Service service;
 
   @override
-  Widget build(BuildContext context) {
-    final r = LesReglages.de(context);
-    if (r == null) return const SizedBox();
-    return Appui(
-      onTap: () => unawaited(
-        showModalBottomSheet<void>(
-          context: context,
-          useSafeArea: true,
-          isScrollControlled: true,
-          backgroundColor: C.carte,
-          shape: const RoundedRectangleBorder(
-            borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-          ),
-          builder: (_) => const _Feuille(),
+  Widget build(BuildContext context) => Appui(
+    label: tr('Réglages'),
+    creux: .9,
+    onTap: () => unawaited(
+      showModalBottomSheet<void>(
+        context: context,
+        useSafeArea: true,
+        isScrollControlled: true,
+        backgroundColor: C.carte,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
         ),
+        builder: (_) => _Feuille(service),
       ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        child: Row(
-          children: [
-            const Dessin(Icone.soleil, taille: 22),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    tr('Apparence et langue'),
-                    style: texte(14.5, gras: true),
-                  ),
-                  Text(
-                    '${_mode(r.mode)} · ${_parler(r.parler)}',
-                    style: texte(12.5, couleur: C.doux),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 12),
-            const Dessin(Icone.chevron, taille: 18, trait: 2.4),
-          ],
-        ),
-      ),
-    );
-  }
+    ),
+    child: Container(
+      width: 46,
+      height: 46,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(color: C.poudre, shape: BoxShape.circle),
+      child: const Dessin(Icone.reglages),
+    ),
+  );
 }
 
 class _Feuille extends StatelessWidget {
-  const _Feuille();
+  const _Feuille(this.service);
+  final Service service;
 
   @override
   Widget build(BuildContext context) {
@@ -93,8 +77,11 @@ class _Feuille extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(tr('Apparence et langue'), style: titre(26)),
-                const SizedBox(height: 20),
+                Text(tr('Réglages'), style: titre(26)),
+                const SizedBox(height: 10),
+                ChoixNouveautes(service.nouveautes),
+                ChoixVerrou(service.verrou),
+                const SizedBox(height: 14),
                 Text(tr('Apparence'), style: texte(14, gras: true)),
                 const SizedBox(height: 8),
                 _Trois([
@@ -119,6 +106,8 @@ class _Feuille extends StatelessWidget {
                   ),
                   style: texte(13, couleur: C.doux),
                 ),
+                const SizedBox(height: 8),
+                const Center(child: LiensLegaux()),
               ],
             ),
           ),

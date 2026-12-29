@@ -31,6 +31,7 @@ class Portefeuille extends ChangeNotifier {
   Verrou get verrou => _service.verrou;
   static const _cle = essai ? 'commandes-essai' : 'commandes';
   static const _cleHorloge = 'horloge';
+  static const _cleEmail = 'dernier-email', _cleNumero = 'dernier-numero';
 
   final _achats = <String, Achat>{};
   Future<void>? _lecture;
@@ -38,7 +39,8 @@ class Portefeuille extends ChangeNotifier {
   /// Places gardées en ce moment, par événement.
   final enCours = <String, Commande>{};
 
-  /// Derniers numéro et e-mail saisis, le temps que l'app reste ouverte.
+  /// Derniers numéro et e-mail saisis, déjà écrits au paiement suivant.
+  /// Ils restent dans ce téléphone.
   String telephone = '', email = '';
 
   /// Onglet ouvert à l'accueil.
@@ -72,6 +74,8 @@ class Portefeuille extends ChangeNotifier {
     if (Horloge.decalage == Duration.zero) {
       Horloge.decalage = Duration(milliseconds: garde.getInt(_cleHorloge) ?? 0);
     }
+    if (email.isEmpty) email = garde.getString(_cleEmail) ?? '';
+    if (telephone.isEmpty) telephone = garde.getString(_cleNumero) ?? '';
     for (final t in garde.getStringList(_cle) ?? const <String>[]) {
       try {
         final j = jsonDecode(t) as Map<String, dynamic>;
@@ -87,6 +91,19 @@ class Portefeuille extends ChangeNotifier {
       }
     }
     notifyListeners();
+  }
+
+  /// Garde ce qui vient de servir. Vide efface ; `null` ne change rien.
+  Future<void> retenir({String? email, String? numero}) async {
+    final garde = await SharedPreferences.getInstance();
+    if (email != null) {
+      this.email = email;
+      await garde.setString(_cleEmail, email);
+    }
+    if (numero != null) {
+      telephone = numero;
+      await garde.setString(_cleNumero, numero);
+    }
   }
 
   Future<void> garder(Evenement e, Commande c) async {

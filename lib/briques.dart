@@ -47,6 +47,9 @@ enum Icone {
   soleil(
     '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/>',
   ),
+  reglages(
+    '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-2.8 1.18V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-2.9-1.17l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 3.09 14H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.17-2.8l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 2.91-1.28V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 2.8 1.17l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0 1.28 2.91H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>',
+  ),
   loupe('<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>'),
   coeur(
     '<path d="M12 20.5S3.5 15.6 3.5 9.4A4.7 4.7 0 0 1 12 6.7a4.7 4.7 0 0 1 8.5 2.7c0 6.2-8.5 11.1-8.5 11.1Z"/>',
@@ -434,6 +437,36 @@ class _AvecTeintesState extends State<AvecTeintes> {
   Widget build(BuildContext context) => widget.builder(context, _t);
 }
 
+/// La petite croix au bout d'un champ déjà rempli.
+class CroixChamp extends StatelessWidget {
+  const CroixChamp(this.label, {super.key, required this.onTap});
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Appui(
+    label: label,
+    creux: .85,
+    onTap: onTap,
+    child: SizedBox(
+      width: 48,
+      height: 48,
+      child: Center(
+        child: Container(
+          width: 24,
+          height: 24,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: C.voile(0x1A),
+            shape: BoxShape.circle,
+          ),
+          child: Dessin(Icone.croix, taille: 14, trait: 2.6, couleur: C.vin),
+        ),
+      ),
+    ),
+  );
+}
+
 /// Champ de saisie de la maquette, avec son message d'erreur dessous.
 class Champ extends StatelessWidget {
   const Champ({
@@ -444,6 +477,7 @@ class Champ extends StatelessWidget {
     this.focus,
     this.erreur = '',
     this.aide = '',
+    this.effacer,
     this.clavier = TextInputType.emailAddress,
     this.remplissage = const [AutofillHints.email],
     this.change,
@@ -455,6 +489,9 @@ class Champ extends StatelessWidget {
   /// Lu par les lecteurs d'écran ; l'indice est l'exemple dans le champ.
   final String label, indice;
   final String erreur, aide;
+
+  /// Nom de la croix qui vide le champ, s'il en faut une.
+  final String? effacer;
   final TextInputType clavier;
   final List<String> remplissage;
   final ValueChanged<String>? change;
@@ -497,6 +534,21 @@ class Champ extends StatelessWidget {
                 horizontal: 16,
                 vertical: 18,
               ),
+              suffixIcon: effacer == null
+                  ? null
+                  : ValueListenableBuilder(
+                      valueListenable: controle,
+                      builder: (_, v, _) => v.text.isEmpty
+                          ? const SizedBox()
+                          : CroixChamp(
+                              effacer!,
+                              onTap: () {
+                                controle.clear();
+                                change?.call('');
+                                focus?.requestFocus();
+                              },
+                            ),
+                    ),
               enabledBorder: bord(faux ? C.accent : Colors.transparent),
               focusedBorder: bord(faux ? C.accent : C.vin),
             ),

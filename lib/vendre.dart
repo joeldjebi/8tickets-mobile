@@ -235,7 +235,7 @@ class _AttenteState extends State<Attente> {
     var erreur = '';
     try {
       if (_parEmail) {
-        s.portefeuille.email = email;
+        await s.portefeuille.retenir(email: email);
         await s.attendre(widget.evenement.slug, email: email);
       } else {
         final adresse = await s.cloche.demander()
@@ -310,6 +310,7 @@ class _AttenteState extends State<Attente> {
             if (_parEmail) ...[
               Champ(
                 controle: _email,
+                effacer: tr('Effacer l’e-mail'),
                 label: tr('Adresse e-mail'),
                 indice: tr('Votre e-mail'),
                 erreur: _erreur,

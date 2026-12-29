@@ -100,7 +100,7 @@ class Invitation {
       icone: Icone.cloche,
       nom: tr('Être prévenu des nouveaux événements ?'),
       detail: tr(
-        'Un message quand une nouvelle sortie arrive sur 8Tickets. Vous pouvez le couper dans « Mes billets ».',
+        'Un message quand une nouvelle sortie arrive sur 8Tickets. Vous pouvez le couper dans les réglages de « Mes billets ».',
       ),
       oui: tr('Oui, me prévenir'),
     );

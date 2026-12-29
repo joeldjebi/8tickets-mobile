@@ -7,7 +7,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'briques.dart';
 import 'langue.dart';
-import 'sortie.dart' show dire;
 import 'theme.dart';
 
 const _canal = MethodChannel('8tickets/verrou');
@@ -111,7 +110,7 @@ class Verrou extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Proposé une seule fois. Le réglage reste ensuite dans « Mes billets ».
+  /// Proposé une seule fois. Le réglage reste ensuite dans les réglages.
   Future<void> proposer(BuildContext context, bool Function() libre) async {
     await pret;
     final g = await SharedPreferences.getInstance();
@@ -362,7 +361,7 @@ class _FermeState extends State<_Ferme> {
   );
 }
 
-/// Le réglage, sous celui des nouveautés.
+/// L'interrupteur, sous celui des nouveautés.
 class ChoixVerrou extends StatefulWidget {
   const ChoixVerrou(this.verrou, {super.key});
   final Verrou verrou;
@@ -372,7 +371,7 @@ class ChoixVerrou extends StatefulWidget {
 }
 
 class _ChoixVerrouState extends State<ChoixVerrou> {
-  bool _connu = false;
+  bool _connu = false, _sansCode = false;
 
   @override
   void initState() {
@@ -385,16 +384,9 @@ class _ChoixVerrouState extends State<ChoixVerrou> {
 
   Future<void> _toucher() async {
     final v = widget.verrou;
-    if (!v.actif && await v.possible() == false) {
-      if (mounted) {
-        dire(
-          context,
-          tr('Ajoutez d’abord un code dans les réglages du téléphone.'),
-        );
-      }
-      return;
-    }
-    await v.basculer();
+    final sans = !v.actif && await v.possible() == false;
+    if (mounted) setState(() => _sansCode = sans);
+    if (!sans) await v.basculer();
   }
 
   @override
@@ -405,6 +397,9 @@ class _ChoixVerrouState extends State<ChoixVerrou> {
             icone: Icone.cadenas,
             nom: tr('Protéger mes billets'),
             detail: tr('Visage, empreinte ou code du téléphone.'),
+            souci: _sansCode
+                ? tr('Ajoutez d’abord un code dans les réglages du téléphone.')
+                : null,
             actif: widget.verrou.actif,
             onTap: () => unawaited(_toucher()),
           ),
@@ -419,11 +414,15 @@ class LigneReglage extends StatelessWidget {
     required this.icone,
     required this.nom,
     required this.detail,
+    this.souci,
     required this.actif,
     required this.onTap,
   });
   final Icone icone;
   final String nom, detail;
+
+  /// Pourquoi il ne s'allume pas. Écrit ici : un message en bas serait caché par le panneau.
+  final String? souci;
   final bool actif;
   final VoidCallback onTap;
 
@@ -444,7 +443,16 @@ class LigneReglage extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(nom, style: texte(14.5, gras: true)),
-                    Text(detail, style: texte(12.5, couleur: C.doux)),
+                    Semantics(
+                      liveRegion: souci != null,
+                      child: Text(
+                        souci ?? detail,
+                        style: texte(
+                          12.5,
+                          couleur: souci == null ? C.doux : C.alerte,
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ),

@@ -320,6 +320,12 @@ class _PagePaiementState extends State<PagePaiement>
     widget.service.portefeuille.telephone = _numero;
   }
 
+  /// Le numéro d'avant n'est pas toujours celui qui paie aujourd'hui.
+  void _viderNumero() {
+    setState(() => _numero = _erreur = '');
+    widget.service.portefeuille.telephone = '';
+  }
+
   Future<void> _payer() async {
     final tour = ++_tour, m = _moyen, s = widget.service;
     final somme = _aPayer, tranche = _enTranches;
@@ -339,6 +345,11 @@ class _PagePaiementState extends State<PagePaiement>
           email = _email.text.trim().isEmpty || _c.enPlan
               ? null
               : _email.text.trim();
+      await s.portefeuille.retenir(
+        // Pendant le suivi d'un plan, l'e-mail n'est pas demandé.
+        email: _c.enPlan ? null : email ?? '',
+        numero: numero,
+      );
       final url = await (tranche
           ? s.verser(_c.jeton, somme, moyen, numero, email: email)
           : s.payer(_c.jeton, moyen, numero, email: email));
@@ -686,6 +697,7 @@ class _PagePaiementState extends State<PagePaiement>
             controle: _email,
             focus: _focusEmail,
             label: tr('Adresse e-mail'),
+            effacer: tr('Effacer l’e-mail'),
             indice: _c.emailExige || _plusieurs
                 ? tr('Votre e-mail')
                 : tr('Votre e-mail (facultatif)'),
@@ -783,8 +795,12 @@ class _PagePaiementState extends State<PagePaiement>
               children: [
                 for (final (i, m) in moyens.indexed)
                   SizedBox(
-                    // Le dernier d'une liste impaire prend toute la largeur.
-                    width: i == moyens.length - 1 && i.isEven
+                    // La carte, et le dernier opérateur d'une liste impaire,
+                    // prennent toute la largeur.
+                    width:
+                        m.carte ||
+                            (i.isEven &&
+                                (i == moyens.length - 1 || moyens[i + 1].carte))
                         ? c.maxWidth
                         : (c.maxWidth - 10) / 2,
                     child: Montee(rang: i, child: _tuile(m)),
@@ -1235,7 +1251,16 @@ class _PagePaiementState extends State<PagePaiement>
   static String _parDeux(String s) =>
       s.replaceAllMapped(RegExp(r'\d{2}(?=\d)'), (m) => '${m[0]} ');
 
-  Widget _numeroSaisi() {
+  Widget _numeroSaisi() => Stack(
+    alignment: Alignment.centerRight,
+    children: [
+      _cadreNumero(),
+      if (_numero.isNotEmpty)
+        CroixChamp(tr('Effacer le numéro'), onTap: _viderNumero),
+    ],
+  );
+
+  Widget _cadreNumero() {
     final saisi = _parDeux(_numero),
         chiffres = titre(26).copyWith(
           letterSpacing: .8,
@@ -1249,7 +1274,7 @@ class _PagePaiementState extends State<PagePaiement>
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 300),
         height: 62,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        padding: const EdgeInsets.fromLTRB(16, 0, 52, 0),
         alignment: Alignment.centerLeft,
         decoration: BoxDecoration(
           color: C.poudre,

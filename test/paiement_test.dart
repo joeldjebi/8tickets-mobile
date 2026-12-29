@@ -305,9 +305,11 @@ void main() {
   Future<Service> paiementSeul(
     WidgetTester t,
     Site site,
-    Future<String?> Function(Uri) ouvrir,
-  ) async {
+    Future<String?> Function(Uri) ouvrir, {
+    Map<String, Object> garde = const {},
+  }) async {
     ecran(t);
+    if (garde.isNotEmpty) SharedPreferences.setMockInitialValues(garde);
     final s = Service(MockClient(site.repond));
     final e = Evenement.lire(jsonDecode(jsonEncode(site.evenement)));
     await t.pumpWidget(App(service: s));
@@ -416,12 +418,7 @@ void main() {
     await t.tap(find.text('Mes billets'));
     await passe(t);
     expect(s.portefeuille.onglet.value, 1);
-    expect(
-      find.text(
-        '2 places prêtes pour l’entrée. Elles marchent sans connexion.',
-      ),
-      findsOneWidget,
-    );
+    expect(find.text('2 places prêtes, même sans connexion'), findsOneWidget);
     // L'app est relancée sans réseau : le billet est toujours là.
     site.coupe = true;
     await t.pumpWidget(const SizedBox());
@@ -699,6 +696,58 @@ void main() {
     expect(find.byType(PageBillet), findsOneWidget);
   });
 
+  testWidgets('e-mail et numéro : déjà écrits au paiement suivant', (t) async {
+    await paiementSeul(t, Site(), (_) async => null);
+    await t.enterText(find.byType(TextField), 'awa@essai.test');
+    await payerOrange(t);
+    await passe(t, 2);
+    final garde = await SharedPreferences.getInstance();
+    expect(garde.getString('dernier-email'), 'awa@essai.test');
+    expect(garde.getString('dernier-numero'), '0707070707');
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(minutes: 5));
+
+    // L'app a été fermée : tout revient.
+    final p = Service(MockClient(Site().repond)).portefeuille;
+    await p.charger();
+    expect((p.email, p.telephone), ('awa@essai.test', '0707070707'));
+    // Un paiement par carte ne touche pas au numéro ; un e-mail effacé est oublié.
+    await p.retenir(email: '');
+    final apres = Service(MockClient(Site().repond)).portefeuille;
+    await apres.charger();
+    expect((apres.email, apres.telephone), ('', '0707070707'));
+  });
+
+  testWidgets('e-mail et numéro : une croix vide tout le champ', (t) async {
+    await paiementSeul(
+      t,
+      Site(),
+      (_) async => null,
+      garde: {
+        'dernier-email': 'awa@essai.test',
+        'dernier-numero': '0707070707',
+      },
+    );
+    expect(find.text('awa@essai.test'), findsOneWidget);
+    await t.ensureVisible(find.text('Orange Money'));
+    await t.pump();
+    await t.tap(find.text('Orange Money'));
+    await passe(t);
+    expect(find.text('07 07 07 07 07'), findsOneWidget);
+    await t.tap(find.bySemanticsLabel('Effacer le numéro'));
+    await passe(t);
+    expect(find.text('07 07 07 07 07'), findsNothing);
+    expect(find.bySemanticsLabel('Effacer le numéro'), findsNothing);
+    await t.tap(find.bySemanticsLabel('Fermer').last);
+    await passe(t);
+    await t.ensureVisible(find.bySemanticsLabel('Effacer l’e-mail'));
+    await t.pump();
+    await t.tap(find.bySemanticsLabel('Effacer l’e-mail'));
+    await passe(t);
+    expect(find.text('awa@essai.test'), findsNothing);
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('nouveau téléphone : le billet revient avec le code', (t) async {
     ecran(t, taille: const Size(320, 568), lettres: 1.3);
     final site = Site()..statut = 'paid';
@@ -946,7 +995,7 @@ void main() {
     telephone('CLE-B');
     final site = Site()..porteur = nomDe('CLE-A');
     await ouvrirRenforce(t, site);
-    expect(find.text('Sur un autre téléphone'), findsOneWidget);
+    expect(find.text('Billet lié à un autre appareil'), findsOneWidget);
     expect(find.text('Envoyer ce billet à un ami'), findsNothing);
     await t.tap(find.text('Utiliser ce téléphone'));
     await passe(t);
@@ -1163,31 +1212,39 @@ void main() {
     },
   );
 
-  testWidgets('nouveautés : le réglage est dans « Mes billets »', (t) async {
-    ecran(t);
-    for (final accord in [false, true]) {
-      SharedPreferences.setMockInitialValues({});
-      final s = Service(
-        MockClient(Site().repond),
-        FausseCloche(accord: accord),
-        FauxPush(),
-      );
-      await t.pumpWidget(App(key: UniqueKey(), service: s));
-      await passe(t);
-      await t.tap(find.text('Mes billets').last);
-      await passe(t);
-      expect(s.nouveautes.active, isFalse);
-      await t.tap(find.text('Recevoir les nouveautés'));
-      await passe(t);
-      expect(s.nouveautes.active, accord);
-      expect(
-        find.textContaining('réglages du téléphone'),
-        accord ? findsNothing : findsOneWidget,
-      );
-      await t.pump(const Duration(seconds: 4));
-    }
-    await t.pumpWidget(const SizedBox());
-  });
+  testWidgets(
+    'nouveautés : le réglage est derrière le bouton de « Mes billets »',
+    (t) async {
+      ecran(t);
+      for (final accord in [false, true]) {
+        SharedPreferences.setMockInitialValues({});
+        final s = Service(
+          MockClient(Site().repond),
+          FausseCloche(accord: accord),
+          FauxPush(),
+        );
+        await t.pumpWidget(App(key: UniqueKey(), service: s));
+        await passe(t);
+        await t.tap(find.text('Mes billets').last);
+        await passe(t);
+        expect(s.nouveautes.active, isFalse);
+        // Rien n'encombre la page : tout est derrière le bouton.
+        expect(find.text('Recevoir les nouveautés'), findsNothing);
+        await t.tap(find.bySemanticsLabel('Réglages'));
+        await passe(t);
+        expect(find.text('Données personnelles'), findsOneWidget);
+        await t.tap(find.text('Recevoir les nouveautés'));
+        await passe(t);
+        expect(s.nouveautes.active, accord);
+        expect(
+          find.textContaining('réglages du téléphone'),
+          accord ? findsNothing : findsOneWidget,
+        );
+        await t.pump(const Duration(seconds: 4));
+      }
+      await t.pumpWidget(const SizedBox());
+    },
+  );
 
   testWidgets('messages : toucher un message ouvre son billet', (t) async {
     ecran(t);

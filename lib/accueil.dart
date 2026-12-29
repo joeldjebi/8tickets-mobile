@@ -10,7 +10,6 @@ import 'billet.dart';
 import 'briques.dart';
 import 'evenement.dart';
 import 'invitation.dart';
-import 'nouveautes.dart';
 import 'paiement.dart';
 import 'portefeuille.dart';
 import 'push.dart';
@@ -388,21 +387,14 @@ class PageBillets extends StatelessWidget {
                 MediaQuery.paddingOf(context).bottom + 24,
               ),
               children: [
-                Text(tr('Mes billets'), style: titre(34, hauteur: 1)),
-                const SizedBox(height: 8),
-                Text(switch (n) {
+                _entete(switch (n) {
                   0 =>
                     l.any(_encore)
                         ? tr('Vous êtes entré. Bonne soirée !')
                         : tr('Aucune sortie à venir.'),
-                  1 => tr(
-                    '1 place prête pour l’entrée. Elle marche sans connexion.',
-                  ),
-                  _ => tr(
-                    '{0} places prêtes pour l’entrée. Elles marchent sans connexion.',
-                    [n],
-                  ),
-                }, style: texte(15, couleur: C.doux)),
+                  1 => tr('1 place prête, même sans connexion'),
+                  _ => tr('{0} places prêtes, même sans connexion', [n]),
+                }),
                 const SizedBox(height: 16),
                 for (final (i, a) in l.indexed) ...[
                   // Les sorties passées se rangent à part, sous les autres.
@@ -439,15 +431,38 @@ class PageBillets extends StatelessWidget {
                   clair: true,
                   onTap: () => _retrouver(context),
                 ),
-                const SizedBox(height: 10),
-                ChoixNouveautes(service.nouveautes),
-                ChoixVerrou(service.verrou),
-                const ChoixAffichage(),
-                const Center(child: LiensLegaux()),
               ],
             ),
     );
   }
+
+  /// Le titre, les réglages en face, et ce qui est prêt, toujours sur une ligne.
+  Widget _entete([String? mots]) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Row(
+        children: [
+          Expanded(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(tr('Mes billets'), style: titre(34, hauteur: 1)),
+            ),
+          ),
+          const SizedBox(width: 12),
+          // À part : sinon les lecteurs d'écran le lisent avec le titre.
+          Semantics(container: true, child: BoutonReglages(service)),
+        ],
+      ),
+      if (mots != null) ...[
+        const SizedBox(height: 4),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(mots, maxLines: 1, style: texte(15, couleur: C.doux)),
+        ),
+      ],
+    ],
+  );
 
   Widget _souche(BuildContext context, Achat a) {
     final e = a.evenement, n = a.commande.restantes;
@@ -567,7 +582,7 @@ class PageBillets extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(tr('Mes billets'), style: titre(34, hauteur: 1)),
+              _entete(),
               const SizedBox(height: 14),
               const Spacer(),
               Center(
@@ -597,11 +612,6 @@ class PageBillets extends StatelessWidget {
                 ),
               ),
               const Spacer(),
-              const SizedBox(height: 14),
-              ChoixNouveautes(service.nouveautes),
-              ChoixVerrou(service.verrou),
-              const ChoixAffichage(),
-              const Center(child: LiensLegaux()),
               SizedBox(height: MediaQuery.paddingOf(context).bottom + 24),
             ],
           ),

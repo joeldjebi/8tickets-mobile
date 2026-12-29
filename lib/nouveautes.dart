@@ -6,7 +6,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'briques.dart';
 import 'push.dart';
 import 'service.dart';
-import 'sortie.dart' show dire;
 import 'langue.dart';
 import 'verrou.dart' show LigneReglage;
 
@@ -87,30 +86,35 @@ class Nouveautes extends ChangeNotifier {
   }
 }
 
-/// Le réglage, discret, au bas de « Mes billets ».
-class ChoixNouveautes extends StatelessWidget {
+/// L'interrupteur, dans les réglages.
+class ChoixNouveautes extends StatefulWidget {
   const ChoixNouveautes(this.nouveautes, {super.key});
   final Nouveautes nouveautes;
 
-  Future<void> _toucher(BuildContext context) async {
-    final oui = await nouveautes.basculer();
-    if (!oui && context.mounted) {
-      dire(
-        context,
-        tr('Autorisez les notifications dans les réglages du téléphone.'),
-      );
-    }
+  @override
+  State<ChoixNouveautes> createState() => _ChoixNouveautesState();
+}
+
+class _ChoixNouveautesState extends State<ChoixNouveautes> {
+  bool _refuse = false;
+
+  Future<void> _toucher() async {
+    final oui = await widget.nouveautes.basculer();
+    if (mounted) setState(() => _refuse = !oui);
   }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: nouveautes,
+    listenable: widget.nouveautes,
     builder: (context, _) => LigneReglage(
       icone: Icone.cloche,
       nom: tr('Recevoir les nouveautés'),
       detail: tr('Nouvelles sorties et offres.'),
-      actif: nouveautes.active,
-      onTap: () => unawaited(_toucher(context)),
+      souci: _refuse
+          ? tr('Autorisez les notifications dans les réglages du téléphone.')
+          : null,
+      actif: widget.nouveautes.active,
+      onTap: () => unawaited(_toucher()),
     ),
   );
 }
