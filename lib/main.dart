@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -23,6 +24,8 @@ Future<void> main() async {
   ]);
   final service = Service();
   unawaited(suivreLiens(service));
+  // Les essais du développeur ne comptent pas.
+  if (kReleaseMode && !essai) unawaited(service.compterInstallation());
   runApp(App(service: service, reglages: reglages));
 }
 

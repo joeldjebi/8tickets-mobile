@@ -37,6 +37,9 @@ class PageAgendaState extends State<PageAgenda> with WidgetsBindingObserver {
   /// Les sorties dans l'ordre de l'écran : la une, puis les autres par date.
   List<Evenement> _ordre = const [];
   List<Filtre> _filtres = const [];
+
+  /// Tiré à chaque lecture de l'agenda, pour que les sorties à la une passent à tour de rôle.
+  double _hasard = 0;
   Evenement? _une;
 
   /// Vrai pendant que l'app fait défiler elle-même la liste.
@@ -81,6 +84,7 @@ class PageAgendaState extends State<PageAgenda> with WidgetsBindingObserver {
       if (!mounted) return;
       final premiere = _agenda == null;
       _agenda = a;
+      _hasard = Random().nextDouble();
       _lu = DateTime.now();
       _trier();
       _rappelTouche();
@@ -102,13 +106,16 @@ class PageAgendaState extends State<PageAgenda> with WidgetsBindingObserver {
       _filtres = filtres(tout, _favoris.contient, DateTime.now());
       final f = _filtres.where((f) => f.nom == _filtre).firstOrNull;
       if (f == null) _filtre = null;
-      _une = f == null ? aLaUne(tout) : null;
+      _une = f == null ? aLaUne(tout, _hasard) : null;
       _ordre = [
         ?_une,
         for (final e in tout)
           if (e != _une && (f == null || f.garde(e))) e,
       ];
-      _choisi = max(0, _ordre.indexWhere((e) => e.slug == avant));
+      // En haut de la liste, on y reste, même si une autre sortie passe à la une.
+      if (_choisi != 0) {
+        _choisi = max(0, _ordre.indexWhere((e) => e.slug == avant));
+      }
     });
   }
 

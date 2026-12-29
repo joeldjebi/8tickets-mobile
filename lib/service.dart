@@ -232,6 +232,19 @@ class Service {
   Future<void> quitterNouveautes(String adresse) =>
       _post('news/off', {'token': adresse});
 
+  /// Prévient le site de la première ouverture, une seule fois. Rien n'identifie ce téléphone.
+  Future<void> compterInstallation() async {
+    const cle = 'installee';
+    final garde = await SharedPreferences.getInstance();
+    if (garde.getBool(cle) ?? false) return;
+    try {
+      await _post('app/installs', {'platform': Push.plateforme});
+      await garde.setBool(cle, true);
+    } catch (_) {
+      // Sans réseau : ce sera à la prochaine ouverture.
+    }
+  }
+
   // ---------- Billets renforcés ----------
   /// Met les billets sur ce téléphone. Un autre les porte déjà : il faut le code reçu par e-mail.
   Future<Map<String, dynamic>> installer(

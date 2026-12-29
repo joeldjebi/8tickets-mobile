@@ -51,6 +51,25 @@ void main() {
     langue = 'fr';
   });
 
+  test('une installation est comptée une seule fois, réseau revenu', () async {
+    SharedPreferences.setMockInitialValues({});
+    var reseau = false, recus = 0;
+    final service = Service(
+      MockClient((r) async {
+        if (!reseau) throw http.ClientException('hors ligne');
+        expect(r.url.path, '/api/app/installs');
+        expect(jsonDecode(r.body), hasLength(1));
+        recus++;
+        return http.Response('{"ok":true}', 200);
+      }),
+    );
+    await service.compterInstallation();
+    reseau = true;
+    await service.compterInstallation();
+    await service.compterInstallation();
+    expect(recus, 1);
+  });
+
   final envois = <Map<String, dynamic>>[];
   Map<String, Object?> etat = {};
 

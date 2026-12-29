@@ -45,9 +45,13 @@ List<Filtre> filtres(
   }).toList();
 }
 
-/// Sortie à la une : celle du super admin, sinon la prochaine en vente.
-Evenement? aLaUne(List<Evenement> liste) {
+/// Sortie à la une : une de celles du super admin, sinon la prochaine en vente.
+/// [hasard], de 0 à 1 non compris, choisit laquelle quand il y en a plusieurs.
+Evenement? aLaUne(List<Evenement> liste, [double hasard = 0]) {
   if (liste.length < 2) return null;
-  return liste.where((e) => e.aLaUne).firstOrNull ??
-      liste.where((e) => e.venteOuverte && e.stock != Stock.none).firstOrNull;
+  final unes = liste.where((e) => e.aLaUne).toList();
+  if (unes.isNotEmpty) return unes[(hasard * unes.length).floor()];
+  return liste
+      .where((e) => e.venteOuverte && e.stock != Stock.none)
+      .firstOrNull;
 }

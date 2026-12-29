@@ -9,7 +9,7 @@ App Flutter des acheteurs de billets, d'après la maquette B « Le Billet » (`8
 
 Fait : agenda, fiche, places, paiement, billet et « Mes billets ». Reste : la publication.
 
-Agenda (`lib/agenda.dart`) : tout défile sauf le ruban des jours, qui s'affine en haut. Les jours vides y sont de simples traits. Sous le ruban, des filtres (`lib/filtres.dart`), montrés seulement s'ils servent. L'événement à la une est choisi par le super admin ; sans choix, c'est la prochaine vente ouverte. Recherche dans `lib/recherche.dart`, cartes et étiquettes dans `lib/sortie.dart`.
+Agenda (`lib/agenda.dart`) : tout défile sauf le ruban des jours, qui s'affine en haut. Les jours vides y sont de simples traits. Sous le ruban, des filtres (`lib/filtres.dart`), montrés seulement s'ils servent. Le super admin peut mettre plusieurs événements à la une : l'app en montre un seul, tiré au hasard à chaque lecture de l'agenda ; sans choix, c'est la prochaine vente ouverte. Recherche dans `lib/recherche.dart`, cartes et étiquettes dans `lib/sortie.dart`.
 
 Favoris (`lib/favoris.dart`) : gardés sur le téléphone, sans compte ni serveur. Le téléphone programme lui-même un rappel la veille à 17 h, et un autre à l'ouverture de la vente si sa date est fixée. Ils sont refaits à chaque lecture de l'agenda.
 

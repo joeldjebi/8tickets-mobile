@@ -142,6 +142,16 @@ void main() {
     expect(t.getCenter(jour).dx, lessThan(390));
   });
 
+  test('une seule sortie à la une, au hasard parmi celles choisies', () {
+    Evenement e(String nom, int j, [bool une = false]) =>
+        Evenement.lire(sortie(nom, j, plus: {'featured': une}));
+    final tout = [e('A', 1), e('B', 2, true), e('C', 3, true), e('D', 4, true)];
+    expect(aLaUne(tout, 0)!.nom, 'B');
+    expect(aLaUne(tout, .5)!.nom, 'C');
+    expect(aLaUne(tout, .999)!.nom, 'D');
+    expect(aLaUne([tout[0], tout[1]], .999)!.nom, 'B');
+  });
+
   testWidgets('la une, les filtres et les étiquettes', (t) async {
     await ouvrir(
       t,
