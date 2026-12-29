@@ -1,5 +1,6 @@
 import CryptoKit
 import Flutter
+import LocalAuthentication
 import UIKit
 
 @main
@@ -17,6 +18,7 @@ import UIKit
     if let r = registrar(forPlugin: "Ecran") { ecran = Ecran(r.messenger()) }
     if let r = registrar(forPlugin: "Liens") { liens = Liens(r.messenger()) }
     if let r = registrar(forPlugin: "Cle") { Cle.brancher(r.messenger()) }
+    if let r = registrar(forPlugin: "Verrou") { Verrou.brancher(r.messenger()) }
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
@@ -55,6 +57,8 @@ private class Liens {
       case "partager":
         let mots = (appel.arguments as? [String: Any])?["texte"] as? String ?? ""
         rend(self.partager(mots))
+      case "version":
+        rend(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String)
       default:
         rend(FlutterMethodNotImplemented)
       }
@@ -141,6 +145,34 @@ private class Ecran {
     UIScreen.main.brightness = a
     UIApplication.shared.isIdleTimerDisabled = false
     avant = nil
+  }
+}
+
+/// Visage, empreinte ou code du téléphone. L'iPhone fait la vérification : l'app n'en
+/// reçoit que la réponse. « sans » : plus de code sur le téléphone, personne ne reste bloqué.
+private enum Verrou {
+  static func brancher(_ messager: FlutterBinaryMessenger) {
+    FlutterMethodChannel(name: "8tickets/verrou", binaryMessenger: messager)
+      .setMethodCallHandler { appel, rend in
+        let porte = LAContext()
+        var erreur: NSError?
+        let possible = porte.canEvaluatePolicy(.deviceOwnerAuthentication, error: &erreur)
+        switch appel.method {
+        case "possible":
+          rend(possible)
+        case "demander":
+          if !possible {
+            return rend(erreur?.code == LAError.passcodeNotSet.rawValue ? "sans" : "non")
+          }
+          porte.evaluatePolicy(
+            .deviceOwnerAuthentication, localizedReason: appel.arguments as? String ?? "8Tickets"
+          ) { oui, _ in
+            DispatchQueue.main.async { rend(oui ? "ok" : "non") }
+          }
+        default:
+          rend(FlutterMethodNotImplemented)
+        }
+      }
   }
 }
 

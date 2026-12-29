@@ -8,9 +8,11 @@ import 'ecran.dart';
 import 'service.dart';
 import 'theme.dart';
 import 'langue.dart';
+import 'verrou.dart' show question;
 
 /// Invite à accepter les notifications à l'arrivée dans l'app, puis tous les trois jours
-/// tant que le téléphone les refuse.
+/// tant que le téléphone les refuse. Une fois acceptées, demande si l'on veut aussi être
+/// prévenu des nouveaux événements.
 class Invitation {
   Invitation(this._service, {DateTime Function()? heure})
     : _heure = heure ?? DateTime.now;
@@ -19,8 +21,6 @@ class Invitation {
 
   static const attente = Duration(hours: 72);
   static const _cle = 'invitation-notifications';
-
-  bool _occupe = false;
 
   /// L'acheteur est parti dans les réglages du téléphone : on regarde à son retour.
   bool _reglages = false;
@@ -34,26 +34,28 @@ class Invitation {
     return ecart.isNegative || ecart >= attente;
   }
 
-  /// `libre` : l'accueil est devant, rien d'autre n'est ouvert.
-  Future<void> proposer(BuildContext context, bool Function() libre) async {
-    if (_occupe) return;
-    _occupe = true;
+  /// `libre` : l'accueil est devant, rien d'autre n'est ouvert. Vrai si une feuille a été montrée.
+  Future<bool> proposer(BuildContext context, bool Function() libre) async {
+    var vue = false;
     try {
       final cloche = _service.cloche;
       final permis = await cloche.permise();
       if (_reglages) {
         _reglages = false;
-        if (permis == true) await _accepter();
-        return;
+        if (permis != true || !context.mounted) return false;
       }
-      if (permis != false || !await _due()) return;
+      if (permis == true) {
+        return context.mounted && await _demanderNouveautes(context, libre);
+      }
+      if (permis != false || !await _due()) return false;
       // Le temps de voir l'agenda.
       await Future<void>.delayed(const Duration(seconds: 2));
-      if (!context.mounted || !libre()) return;
+      if (!context.mounted || !libre()) return false;
       final dejaVue = await cloche.dejaDemandee();
       final g = await SharedPreferences.getInstance();
       await g.setInt(_cle, _heure().millisecondsSinceEpoch);
-      if (!context.mounted) return;
+      if (!context.mounted) return false;
+      vue = true;
       final oui = await showModalBottomSheet<bool>(
         context: context,
         isScrollControlled: true,
@@ -70,25 +72,44 @@ class Invitation {
           child: _Feuille(reglages: dejaVue),
         ),
       );
-      if (oui != true) return;
+      if (oui != true) return true;
       if (dejaVue) {
         // Le téléphone ne repose pas sa question : il faut passer par ses réglages.
         _reglages = await ouvrirReglages();
-      } else if (await cloche.demander()) {
-        await _accepter();
+      } else if (await cloche.demander() && context.mounted) {
+        await _demanderNouveautes(context, libre);
       }
     } catch (_) {
       // Une invitation manquée ne doit jamais gêner l'app.
-    } finally {
-      _occupe = false;
     }
+    return vue;
   }
 
-  /// La feuille annonce aussi les nouvelles sorties : accepter les allume.
-  Future<void> _accepter() async {
+  /// Une seule fois, avec un oui ou un non : Apple demande un accord clair.
+  Future<bool> _demanderNouveautes(
+    BuildContext context,
+    bool Function() libre,
+  ) async {
     final n = _service.nouveautes;
     await n.pret;
-    if (!n.active) await n.basculer();
+    if (!await n.jamaisRepondu) return false;
+    await Future<void>.delayed(const Duration(milliseconds: 700));
+    if (!context.mounted || !libre()) return false;
+    final oui = await question(
+      context,
+      icone: Icone.cloche,
+      nom: tr('Être prévenu des nouveaux événements ?'),
+      detail: tr(
+        'Un message quand une nouvelle sortie arrive sur 8Tickets. Vous pouvez le couper dans « Mes billets ».',
+      ),
+      oui: tr('Oui, me prévenir'),
+    );
+    if (oui == true) {
+      if (!n.active) await n.basculer();
+    } else {
+      await n.refuser();
+    }
+    return true;
   }
 }
 
@@ -137,8 +158,8 @@ class _Feuille extends StatelessWidget {
           ),
           ligne(
             Icone.cloche,
-            tr('Les nouvelles sorties et les offres'),
-            tr('Vous pouvez les couper dans « Mes billets ».'),
+            tr('Vos sorties préférées'),
+            tr('Un rappel avant celles que vous avez mises en favori.'),
           ),
           const SizedBox(height: 6),
           Bouton(

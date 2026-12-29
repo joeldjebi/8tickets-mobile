@@ -14,7 +14,9 @@ import 'nouveautes.dart';
 import 'portefeuille.dart';
 import 'push.dart';
 import 'langue.dart';
+import 'mise_a_jour.dart';
 import 'vendre.dart';
+import 'verrou.dart';
 
 /// Autre serveur pour un essai : flutter run --dart-define=SITE=http://localhost:3100
 const site = String.fromEnvironment(
@@ -78,6 +80,8 @@ class Service {
   final http.Client _client;
   late final portefeuille = Portefeuille(this);
   late final nouveautes = Nouveautes(this);
+  late final verrou = Verrou();
+  late final majs = MiseAJour(this);
   late final suivi = Suivi((code) => _post('links/$code', {}));
   final Favoris favoris;
   static const _cle = 'agenda';
@@ -243,6 +247,17 @@ class Service {
     } catch (_) {
       // Sans réseau : ce sera à la prochaine ouverture.
     }
+  }
+
+  /// Version à installer, s'il y en a une. La réponse n'est pas attendue longtemps.
+  Future<Version?> miseAJour(String ici) async {
+    final j =
+        await _get(
+              'app/update?platform=${Push.plateforme}&version=${Uri.encodeQueryComponent(ici)}',
+            ).timeout(const Duration(seconds: 4))
+            as Map;
+    final m = j['update'] as Map<String, dynamic>?;
+    return m == null ? null : Version.lire(m);
   }
 
   // ---------- Billets renforcés ----------

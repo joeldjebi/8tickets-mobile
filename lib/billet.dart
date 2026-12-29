@@ -165,6 +165,7 @@ class _PageBilletState extends State<PageBillet>
 
   Future<void> _envoyer(Siege s) async {
     final (bloc, place) = s.ou;
+    if (!await widget.portefeuille.verrou.confirmer() || !mounted) return;
     await demander(
       context,
       titre: tr('Envoyer à un ami'),

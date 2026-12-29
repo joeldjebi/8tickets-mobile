@@ -20,6 +20,8 @@ import 'talon.dart';
 import 'theme.dart';
 import 'tranches.dart';
 import 'langue.dart';
+import 'mise_a_jour.dart';
+import 'verrou.dart';
 
 /// Les deux onglets de l'app.
 class Accueil extends StatefulWidget {
@@ -33,8 +35,14 @@ class Accueil extends StatefulWidget {
 class _AccueilState extends State<Accueil> {
   late final Portefeuille _p = widget.service.portefeuille;
   final _cleAgenda = GlobalKey<PageAgendaState>();
+  late final _verrou = widget.service.verrou;
+  late final _majs = widget.service.majs;
   late final _invitation = Invitation(widget.service);
-  late final _reveil = AppLifecycleListener(onResume: _reprendre);
+  late final _reveil = AppLifecycleListener(
+    onHide: _verrou.partir,
+    onShow: _verrou.revenir,
+    onResume: _reprendre,
+  );
 
   @override
   void initState() {
@@ -42,6 +50,7 @@ class _AccueilState extends State<Accueil> {
     _reveil;
     _reprendre();
     _p.addListener(_messageTouche);
+    _p.onglet.addListener(_questionner);
     widget.service.cloche.billet.addListener(_messageTouche);
     _messageTouche();
   }
@@ -49,9 +58,42 @@ class _AccueilState extends State<Accueil> {
   void _reprendre() {
     _p.reprendre();
     widget.service.nouveautes.synchroniser();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _invitation.proposer(context, _libre);
+    _assez = false;
+    _questionner(verifier: true);
+  }
+
+  /// Une seule feuille à la fois : la mise à jour d'abord, puis les notifications,
+  /// les nouveautés, et la protection des billets.
+  bool _occupe = false, _assez = false;
+  void _questionner({bool verifier = false}) {
+    if (_occupe || _assez) return;
+    _occupe = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      try {
+        if (verifier) {
+          final v = await _majs.chercher();
+          if (v != null && !v.obligatoire) {
+            if (!mounted) return;
+            _assez = await _majs.proposer(context, v, _libre);
+          }
+        }
+        if (_assez || _majs.obligatoire.value != null || !mounted) return;
+        _assez = await _invitation.proposer(context, _libre);
+        if (_assez || !mounted || !_p.billets.any(_encore)) return;
+        await _verrou.proposer(context, _libre);
+      } catch (_) {
+        // Une question manquée ne doit jamais gêner l'app.
+      } finally {
+        _occupe = false;
+      }
     });
+  }
+
+  /// De retour d'un achat ou d'un billet.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (ModalRoute.of(context)?.isCurrent ?? false) _questionner();
   }
 
   /// Rien n'est ouvert par-dessus : ni sortie, ni paiement, ni billet.
@@ -93,6 +135,7 @@ class _AccueilState extends State<Accueil> {
   @override
   void dispose() {
     _p.removeListener(_messageTouche);
+    _p.onglet.removeListener(_questionner);
     widget.service.cloche.billet.removeListener(_messageTouche);
     _reveil.dispose();
     super.dispose();
@@ -102,9 +145,9 @@ class _AccueilState extends State<Accueil> {
   Widget build(BuildContext context) => AnnotatedRegion(
     value: C.barres,
     child: ListenableBuilder(
-      listenable: Listenable.merge([_p, _p.onglet]),
+      listenable: Listenable.merge([_p, _p.onglet, _majs.obligatoire]),
       builder: (context, _) {
-        final onglet = _p.onglet.value;
+        final onglet = _p.onglet.value, maj = _majs.obligatoire.value;
         return Scaffold(
           extendBody: true,
           body: IndexedStack(
@@ -112,9 +155,16 @@ class _AccueilState extends State<Accueil> {
             children: [
               TickerMode(
                 enabled: onglet == 0,
-                child: PageAgenda(key: _cleAgenda, service: widget.service),
+                child: maj != null
+                    ? PageMiseAJour(maj)
+                    : PageAgenda(key: _cleAgenda, service: widget.service),
               ),
-              PageBillets(service: widget.service),
+              Protege(
+                _verrou,
+                page: false,
+                devant: onglet == 1,
+                child: PageBillets(service: widget.service),
+              ),
             ],
           ),
           bottomNavigationBar: _Barre(
@@ -143,10 +193,13 @@ Widget pageAchat(Achat a, Service service) => a.commande.enPlan
         ],
         service: service,
       )
-    : PageBillet(
-        evenement: a.evenement,
-        commande: a.commande,
-        portefeuille: service.portefeuille,
+    : Protege(
+        service.verrou,
+        child: PageBillet(
+          evenement: a.evenement,
+          commande: a.commande,
+          portefeuille: service.portefeuille,
+        ),
       );
 
 bool _encore(Achat a) => a.commande.payee && !_passe(a);
@@ -388,6 +441,7 @@ class PageBillets extends StatelessWidget {
                 ),
                 const SizedBox(height: 10),
                 ChoixNouveautes(service.nouveautes),
+                ChoixVerrou(service.verrou),
                 const ChoixAffichage(),
                 const Center(child: LiensLegaux()),
               ],
@@ -545,6 +599,7 @@ class PageBillets extends StatelessWidget {
               const Spacer(),
               const SizedBox(height: 14),
               ChoixNouveautes(service.nouveautes),
+              ChoixVerrou(service.verrou),
               const ChoixAffichage(),
               const Center(child: LiensLegaux()),
               SizedBox(height: MediaQuery.paddingOf(context).bottom + 24),

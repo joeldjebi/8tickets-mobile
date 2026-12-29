@@ -7,6 +7,7 @@ import 'portefeuille.dart';
 import 'service.dart';
 import 'theme.dart';
 import 'langue.dart';
+import 'verrou.dart';
 
 /// Nouveau téléphone, app effacée : on retrouve ses billets avec un code reçu par e-mail.
 /// Un numéro ou une adresse ne suffit jamais à les afficher.
@@ -86,10 +87,14 @@ class _PageRetrouverState extends State<PageRetrouver> {
     nav.pushReplacement(
       MaterialPageRoute<void>(
         fullscreenDialog: true,
-        builder: (_) => PageBillet(
-          evenement: a.evenement,
-          commande: a.commande,
-          portefeuille: p,
+        builder: (_) => Protege(
+          p.verrou,
+          libre: true,
+          child: PageBillet(
+            evenement: a.evenement,
+            commande: a.commande,
+            portefeuille: p,
+          ),
         ),
       ),
     );

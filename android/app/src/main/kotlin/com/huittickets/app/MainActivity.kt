@@ -1,9 +1,13 @@
 package com.huittickets.app
 
+import android.app.KeyguardManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.hardware.biometrics.BiometricManager.Authenticators
+import android.hardware.biometrics.BiometricPrompt
 import android.net.Uri
 import android.os.Build
+import android.os.CancellationSignal
 import android.provider.CalendarContract
 import android.provider.Settings
 import android.view.WindowManager.LayoutParams
@@ -14,6 +18,9 @@ import io.flutter.plugin.common.StandardMethodCodec
 
 class MainActivity : FlutterActivity() {
     private var liens: MethodChannel? = null
+
+    /// La réponse attendue après l'écran de déverrouillage du téléphone.
+    private var verrou: MethodChannel.Result? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -81,8 +88,17 @@ class MainActivity : FlutterActivity() {
                                 ),
                         ),
                     )
+                    "version" -> rend.success(
+                        packageManager.getPackageInfo(packageName, 0).versionName)
                     else -> rend.notImplemented()
                 }
+            }
+        }
+        MethodChannel(messager, "8tickets/verrou").setMethodCallHandler { appel, rend ->
+            when (appel.method) {
+                "possible" -> rend.success(gardien.isDeviceSecure)
+                "demander" -> demander(appel.arguments as? String ?: "8Tickets", rend)
+                else -> rend.notImplemented()
             }
         }
         // La puce peut prendre une seconde : jamais sur le fil de l'écran.
@@ -100,6 +116,67 @@ class MainActivity : FlutterActivity() {
                 rend.error("cle", e.message, null)
             }
         }
+    }
+
+    private val gardien get() = getSystemService(KeyguardManager::class.java)
+
+    /// Visage, empreinte ou code du téléphone. Répond « ok », « non », ou « sans »
+    /// quand le téléphone n'a plus de verrouillage : personne ne doit rester bloqué.
+    private fun demander(titre: String, rend: MethodChannel.Result) {
+        if (verrou != null) return rend.success("non")
+        if (!gardien.isDeviceSecure) return rend.success("sans")
+        verrou = rend
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return demanderCode(titre)
+        try {
+            BiometricPrompt.Builder(this)
+                .setTitle(titre)
+                .setAllowedAuthenticators(
+                    Authenticators.BIOMETRIC_WEAK or Authenticators.DEVICE_CREDENTIAL)
+                .build()
+                .authenticate(
+                    CancellationSignal(), mainExecutor,
+                    object : BiometricPrompt.AuthenticationCallback() {
+                        override fun onAuthenticationSucceeded(r: BiometricPrompt.AuthenticationResult) =
+                            repondre("ok")
+
+                        override fun onAuthenticationError(code: Int, texte: CharSequence) = when (code) {
+                            BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED,
+                            BiometricPrompt.BIOMETRIC_ERROR_CANCELED,
+                            BiometricPrompt.BIOMETRIC_ERROR_TIMEOUT -> repondre("non")
+                            // Capteur en panne ou bloqué : il reste le code.
+                            else -> demanderCode(titre)
+                        }
+                    },
+                )
+        } catch (e: Exception) {
+            demanderCode(titre)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun demanderCode(titre: String) {
+        val page = gardien.createConfirmDeviceCredentialIntent(titre, null)
+            ?: return repondre("sans")
+        try {
+            startActivityForResult(page, VERROU)
+        } catch (e: ActivityNotFoundException) {
+            repondre("sans")
+        }
+    }
+
+    private fun repondre(quoi: String) {
+        verrou?.success(quoi)
+        verrou = null
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == VERROU) repondre(if (resultCode == RESULT_OK) "ok" else "non")
+        else super.onActivityResult(requestCode, resultCode, data)
+    }
+
+    private companion object {
+        const val VERROU = 8108
     }
 
     /// L'app était déjà ouverte.

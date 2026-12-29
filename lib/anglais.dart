@@ -117,9 +117,39 @@ const anglais = <String, String>{
   'Recevoir les nouveautés': 'Get the latest news',
   'Nouvelles sorties et offres.': 'New events and offers.',
   'Activez les notifications': 'Turn on notifications',
-  'Les nouvelles sorties et les offres': 'New events and offers',
-  'Vous pouvez les couper dans « Mes billets ».':
-      'You can turn them off in “My tickets”.',
+  'Vos sorties préférées': 'Your favourite events',
+  'Un rappel avant celles que vous avez mises en favori.':
+      'A reminder before the ones you saved.',
+  'Être prévenu des nouveaux événements ?': 'Hear about new events?',
+  'Un message quand une nouvelle sortie arrive sur 8Tickets. Vous pouvez le couper dans « Mes billets ».':
+      'A message when a new event comes to 8Tickets. You can turn it off in “My tickets”.',
+  'Oui, me prévenir': 'Yes, notify me',
+  'Non merci': 'No thanks',
+
+  // Mise à jour
+  'Nouvelle version': 'New version',
+  'Mettre à jour': 'Update',
+  'Mettez l’app à jour': 'Update the app',
+  'Vos billets restent disponibles dans « Mes billets ».':
+      'Your tickets are still available in “My tickets”.',
+  'Ouvrez l’App Store ou le Play Store et cherchez 8Tickets.':
+      'Open the App Store or Play Store and search for 8Tickets.',
+
+  // Protection des billets
+  'Ouvrir vos billets': 'Open your tickets',
+  'Ouvrir mes billets': 'Open my tickets',
+  'Vos billets sont protégés': 'Your tickets are protected',
+  'Ouvrez-les avec votre visage, votre empreinte ou le code du téléphone.':
+      'Open them with your face, your fingerprint or your phone passcode.',
+  'Protéger vos billets ?': 'Protect your tickets?',
+  'Votre visage, votre empreinte ou le code du téléphone sera demandé pour les ouvrir. Cela marche sans connexion.':
+      'Your face, fingerprint or phone passcode will be needed to open them. It works offline.',
+  'Protéger mes billets': 'Protect my tickets',
+  'Visage, empreinte ou code du téléphone.':
+      'Face, fingerprint or phone passcode.',
+  'Ajoutez d’abord un code dans les réglages du téléphone.':
+      'First add a passcode in your phone settings.',
+
   'Ouvrir les réglages': 'Open settings',
   'Continuer': 'Continue',
   'Plus tard': 'Later',

@@ -11,6 +11,7 @@ import 'commande.dart';
 import 'evenement.dart';
 import 'push.dart';
 import 'service.dart';
+import 'verrou.dart';
 
 class Achat {
   const Achat(this.evenement, this.commande, this.date);
@@ -27,6 +28,7 @@ class Portefeuille extends ChangeNotifier {
 
   /// Avis donnés depuis ce téléphone.
   late final avis = LesAvis(_service);
+  Verrou get verrou => _service.verrou;
   static const _cle = essai ? 'commandes-essai' : 'commandes';
   static const _cleHorloge = 'horloge';
 

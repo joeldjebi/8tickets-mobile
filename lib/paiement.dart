@@ -13,6 +13,7 @@ import 'talon.dart';
 import 'theme.dart';
 import 'tranches.dart';
 import 'langue.dart';
+import 'verrou.dart';
 import 'vendre.dart';
 
 /// Nom court et couleurs de chaque opérateur : on le reconnaît d'un coup d'œil.
@@ -528,11 +529,15 @@ class _PagePaiementState extends State<PagePaiement>
       Navigator.of(context).pushAndRemoveUntil(
         PageRouteBuilder<void>(
           transitionDuration: Duration(milliseconds: vite ? 0 : 250),
-          pageBuilder: (_, _, _) => PageBillet(
-            evenement: widget.evenement,
-            commande: c,
-            portefeuille: p,
-            imprime: true,
+          pageBuilder: (_, _, _) => Protege(
+            p.verrou,
+            libre: !widget.commande.enPlan,
+            child: PageBillet(
+              evenement: widget.evenement,
+              commande: c,
+              portefeuille: p,
+              imprime: true,
+            ),
           ),
           transitionsBuilder: (_, a, _, page) =>
               FadeTransition(opacity: a, child: page),

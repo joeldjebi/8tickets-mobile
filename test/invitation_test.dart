@@ -30,11 +30,20 @@ class _Cloche extends Cloche {
 }
 
 const _titre = 'Activez les notifications';
+const _question = 'Être prévenu des nouveaux événements ?';
 const _cle = 'invitation-notifications';
 
 void main() {
   setUpAll(() => initializeDateFormatting('fr'));
-  setUp(() => SharedPreferences.setMockInitialValues({}));
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    // Un vrai téléphone répond toujours.
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('8tickets/liens'),
+          (_) async => null,
+        );
+  });
 
   Future<Service> ouvrir(WidgetTester t, _Cloche c) async {
     final s = Service(MockClient((_) async => http.Response('[]', 200)), c);
@@ -55,18 +64,35 @@ void main() {
   Future<void> ilYA(Duration d) async => (await SharedPreferences.getInstance())
       .setInt(_cle, DateTime.now().subtract(d).millisecondsSinceEpoch);
 
-  testWidgets('à la première ouverture, accepter allume les nouveautés', (
-    t,
-  ) async {
-    final c = _Cloche();
+  testWidgets(
+    'à la première ouverture, accepter puis dire oui aux nouveautés',
+    (t) async {
+      final c = _Cloche();
+      final s = await ouvrir(t, c);
+      expect(find.text(_titre), findsOneWidget);
+      expect(find.text('Plus tard'), findsNothing);
+      await t.tap(find.text('Continuer'));
+      await suite(t);
+      expect(find.text(_titre), findsNothing);
+      expect(c.demandes, 1);
+      // Accepter les notifications n'allume rien : il faut un oui à part.
+      expect(s.nouveautes.active, isFalse);
+      expect(find.text(_question), findsOneWidget);
+      await t.tap(find.text('Oui, me prévenir'));
+      await suite(t);
+      expect(s.nouveautes.active, isTrue);
+    },
+  );
+
+  testWidgets('« Non merci » aux nouveautés : plus jamais demandé', (t) async {
+    final c = _Cloche()..permis = true;
     final s = await ouvrir(t, c);
-    expect(find.text(_titre), findsOneWidget);
-    expect(find.text('Plus tard'), findsNothing);
-    await t.tap(find.text('Continuer'));
+    await t.tap(find.text('Non merci'));
     await suite(t);
-    expect(find.text(_titre), findsNothing);
-    expect(c.demandes, greaterThan(0));
-    expect(s.nouveautes.active, isTrue);
+    expect(s.nouveautes.active, isFalse);
+    await t.pumpWidget(const SizedBox());
+    await ouvrir(t, c);
+    expect(find.text(_question), findsNothing);
   });
 
   testWidgets('refusée : rien avant 72 h, puis les réglages du téléphone', (
@@ -114,6 +140,8 @@ void main() {
     ]) {
       t.binding.handleAppLifecycleStateChanged(e);
     }
+    await suite(t);
+    await t.tap(find.text('Oui, me prévenir'));
     await suite(t);
     expect(s2.nouveautes.active, isTrue);
   });

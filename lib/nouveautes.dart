@@ -1,14 +1,14 @@
 import 'dart:async';
 
-import 'package:flutter/cupertino.dart';
+import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'briques.dart';
 import 'push.dart';
 import 'service.dart';
 import 'sortie.dart' show dire;
-import 'theme.dart';
 import 'langue.dart';
+import 'verrou.dart' show LigneReglage;
 
 /// « Recevoir les nouveautés » : éteint au départ, rallumé ou éteint au même endroit.
 /// Le site ne connaît ce téléphone que si son propriétaire l'a demandé.
@@ -38,6 +38,13 @@ class Nouveautes extends ChangeNotifier {
       // Sans mémoire, le choix reste éteint.
     }
   }
+
+  /// La question n'a encore jamais eu de réponse.
+  Future<bool> get jamaisRepondu async =>
+      !(await SharedPreferences.getInstance()).containsKey(_cle);
+
+  Future<void> refuser() async =>
+      (await SharedPreferences.getInstance()).setBool(_cle, false);
 
   /// Rend faux si le téléphone refuse les notifications.
   Future<bool> basculer() async {
@@ -98,47 +105,12 @@ class ChoixNouveautes extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: nouveautes,
-    builder: (context, _) => MergeSemantics(
-      child: Semantics(
-        toggled: nouveautes.active,
-        child: Appui(
-          onTap: () => unawaited(_toucher(context)),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            child: Row(
-              children: [
-                const Dessin(Icone.cloche, taille: 22),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        tr('Recevoir les nouveautés'),
-                        style: texte(14.5, gras: true),
-                      ),
-                      Text(
-                        tr('Nouvelles sorties et offres.'),
-                        style: texte(12.5, couleur: C.doux),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 12),
-                ExcludeSemantics(
-                  child: IgnorePointer(
-                    child: CupertinoSwitch(
-                      value: nouveautes.active,
-                      activeTrackColor: C.rouge,
-                      onChanged: (_) {},
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+    builder: (context, _) => LigneReglage(
+      icone: Icone.cloche,
+      nom: tr('Recevoir les nouveautés'),
+      detail: tr('Nouvelles sorties et offres.'),
+      actif: nouveautes.active,
+      onTap: () => unawaited(_toucher(context)),
     ),
   );
 }
