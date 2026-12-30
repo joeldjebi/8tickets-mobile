@@ -336,10 +336,12 @@ class SuiteDuPlan extends StatefulWidget {
     super.key,
     required this.service,
     required this.fait,
+    required this.accueil,
   });
   final Commande commande;
   final Service service;
   final ValueChanged<Commande> fait;
+  final VoidCallback accueil;
 
   @override
   State<SuiteDuPlan> createState() => _SuiteDuPlanState();
@@ -378,15 +380,6 @@ class _SuiteDuPlanState extends State<SuiteDuPlan> {
   @override
   Widget build(BuildContext context) {
     final p = widget.commande.plan!;
-    final arret = Bouton(
-      _sur
-          ? tr('Appuyez encore pour confirmer')
-          : p.reporte
-          ? tr('Me rembourser')
-          : tr('Arrêter mon paiement'),
-      clair: true,
-      onTap: _occupe ? null : _arreter,
-    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -408,7 +401,11 @@ class _SuiteDuPlanState extends State<SuiteDuPlan> {
                 : () => unawaited(_geste(widget.service.garderPlan)),
           ),
           const SizedBox(height: 10),
-          arret,
+          Bouton(
+            _sur ? tr('Appuyez encore pour confirmer') : tr('Me rembourser'),
+            clair: true,
+            onTap: _occupe ? null : _arreter,
+          ),
           const SizedBox(height: 26),
         ],
         Text(tr('Mes versements'), style: titre(22)),
@@ -445,17 +442,35 @@ class _SuiteDuPlanState extends State<SuiteDuPlan> {
           ),
         ),
         if (_conditions) LesConditions(p.conditions),
+        const SizedBox(height: 14),
+        Bouton(tr('Retour à l’accueil'), onTap: widget.accueil),
+        // Arrêter reste possible, mais loin du doigt et sans attirer l'œil.
         if (!p.reporte) ...[
-          const SizedBox(height: 14),
+          const SizedBox(height: 26),
+          Divider(height: 1, color: C.trait),
+          const SizedBox(height: 18),
           Text(
             tr(
               'Si vous arrêtez, vous récupérez {0} sur les {1} versés, et votre commande est annulée.',
               [francs(p.rendrait), francs(p.verse)],
             ),
+            textAlign: TextAlign.center,
             style: texte(14, couleur: C.doux),
           ),
-          const SizedBox(height: 10),
-          arret,
+          Appui(
+            onTap: _occupe ? null : _arreter,
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 48),
+              alignment: Alignment.center,
+              child: Text(
+                _sur
+                    ? tr('Appuyez encore pour confirmer')
+                    : tr('Arrêter mon paiement'),
+                textAlign: TextAlign.center,
+                style: texte(15, gras: true, couleur: _sur ? C.alerte : C.vin),
+              ),
+            ),
+          ),
         ],
         if (_erreur.isNotEmpty)
           Padding(

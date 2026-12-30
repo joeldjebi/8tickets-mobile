@@ -519,13 +519,26 @@ class _PageFicheState extends State<PageFiche> {
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: Text(
-                  c.nom,
-                  style: texte(
-                    16,
-                    gras: true,
-                    couleur: choisie ? C.surChoix : C.vin,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      c.nom,
+                      style: texte(
+                        16,
+                        gras: true,
+                        couleur: choisie ? C.surChoix : C.vin,
+                      ),
+                    ),
+                    if (c.tranches)
+                      Text(
+                        tr('Payable en plusieurs fois'),
+                        style: texte(
+                          13,
+                          couleur: choisie ? C.surChoix : C.doux,
+                        ),
+                      ),
+                  ],
                 ),
               ),
               const SizedBox(width: 12),

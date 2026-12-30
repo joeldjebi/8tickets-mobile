@@ -239,8 +239,12 @@ class Commande {
       )?.toUtc(),
       porteur = json['device'] as String?,
       recu =
-          json['receivedFrom'] as String? ??
-          (json['received'] == true ? '' : null),
+          // Après un paiement, un ancien serveur dit aussi `received` : paiement reçu, pas billet reçu.
+          json.containsKey('receivedFrom')
+          ? json['receivedFrom'] as String?
+          : json['received'] == true
+          ? ''
+          : null,
       fin = DateTime.now().add(
         Duration(seconds: (json['expiresIn'] as num?)?.toInt() ?? 0),
       ),

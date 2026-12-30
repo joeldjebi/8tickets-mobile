@@ -511,7 +511,7 @@ void main() {
     s.portefeuille.onglet.value = 1;
     await passe(t);
     expect(find.text('à payer'), findsOneWidget);
-    await t.tap(find.text('à payer'));
+    await t.tap(find.text('Continuer le paiement'));
     await passe(t);
     await t.enterText(find.byType(TextField).first, '20000');
     s.portefeuille.telephone = '';
@@ -528,6 +528,21 @@ void main() {
     await passe(t, 8);
     expect(find.byType(PageBillet), findsOneWidget);
     await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('plusieurs fois : retour à l’accueil, sans rien perdre', (
+    t,
+  ) async {
+    final s = await enPlusieursFois(t);
+    await toucher(t, find.text('En plusieurs fois'));
+    await toucher(t, find.textContaining('J’ai lu ces conditions'));
+    await t.enterText(find.byType(EditableText).last, 'awa@essai.test');
+    await verser(t, francs(9000));
+    s.portefeuille.onglet.value = 1;
+    await toucher(t, find.text('Retour à l’accueil'));
+    expect(find.text('Reste à payer'), findsNothing);
+    expect(s.portefeuille.onglet.value, 0);
+    expect(s.portefeuille.billets.single.commande.enPlan, isTrue);
   });
 
   testWidgets('plusieurs fois : arrêter demande deux appuis', (t) async {
@@ -1099,6 +1114,8 @@ void main() {
     });
     expect(lue({'receivedFrom': ''}).provenance, 'Reçu d’un ami');
     expect(lue({'received': true}).provenance, 'Reçu d’un ami');
+    // Juste après un paiement : c'est l'argent qui est reçu, pas le billet.
+    expect(lue({'received': true, 'receivedFrom': null}).provenance, isNull);
     expect(lue({'received': false}).provenance, isNull);
   });
 

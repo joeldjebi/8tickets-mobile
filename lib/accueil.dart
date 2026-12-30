@@ -478,55 +478,85 @@ class PageBillets extends StatelessWidget {
       child: Opacity(
         opacity: _passe(a) && a.commande.payee ? .55 : 1,
         child: FormeBillet(
-          gauche: Row(
+          gauche: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Vignette(e),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      e.nom,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: titre(17),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      a.commande.annulee
-                          ? '${tr('Événement annulé.')} ${a.commande.annulation}'
-                          : a.commande.arretee
-                          ? motifArret(a.commande)
-                          : a.commande.enPlan
-                          ? tr('Payez le reste avant le {0}', [
-                              limite(a.commande.plan!.conditions.fin),
-                            ])
-                          : a.commande.aRembourser
-                          ? tr(
-                              'Paiement arrivé trop tard : nous allons vous rembourser.',
-                            )
-                          : '${dateCourte(e.jour)} · ${heure(e.debut)}\n${e.lieu}',
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                      style: texte(12.5, couleur: C.doux),
-                    ),
-                    for (final mot in [
-                      a.commande.provenance,
-                      a.commande.envois,
-                    ])
-                      if (mot != null)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 3),
-                          child: Text(
-                            mot,
-                            style: texte(12.5, gras: true, couleur: C.accent),
-                          ),
+              Row(
+                children: [
+                  Vignette(e),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          e.nom,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: titre(17),
                         ),
-                  ],
-                ),
+                        const SizedBox(height: 3),
+                        Text(
+                          a.commande.annulee
+                              ? '${tr('Événement annulé.')} ${a.commande.annulation}'
+                              : a.commande.arretee
+                              ? motifArret(a.commande)
+                              : a.commande.enPlan
+                              ? tr('Payez le reste avant le {0}', [
+                                  limite(a.commande.plan!.conditions.fin),
+                                ])
+                              : a.commande.aRembourser
+                              ? tr(
+                                  'Paiement arrivé trop tard : nous allons vous rembourser.',
+                                )
+                              : '${dateCourte(e.jour)} · ${heure(e.debut)}\n${e.lieu}',
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                          style: texte(12.5, couleur: C.doux),
+                        ),
+                        for (final mot in [
+                          a.commande.provenance,
+                          a.commande.envois,
+                        ])
+                          if (mot != null)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 3),
+                              child: Text(
+                                mot,
+                                style: texte(
+                                  12.5,
+                                  gras: true,
+                                  couleur: C.accent,
+                                ),
+                              ),
+                            ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
+              // Toute la carte s'ouvre : ceci dit seulement quoi faire.
+              if (a.commande.enPlan && !a.commande.plan!.reporte) ...[
+                const SizedBox(height: 12),
+                Container(
+                  constraints: const BoxConstraints(minHeight: 42),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: C.rouge,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      tr('Continuer le paiement'),
+                      style: titre(15, couleur: Colors.white),
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
           droite: Column(

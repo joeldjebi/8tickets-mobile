@@ -668,6 +668,14 @@ class _PagePlacesState extends State<PagePlaces> with WidgetsBindingObserver {
                 ),
               ),
             ),
+            if (c.tranches && !complet)
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  tr('En plusieurs fois'),
+                  style: texte(11.5, couleur: choisie ? C.surChoix : C.doux),
+                ),
+              ),
           ],
         ),
       ),
@@ -723,6 +731,11 @@ class _PagePlacesState extends State<PagePlaces> with WidgetsBindingObserver {
                       c.prix == 0 ? tr('Gratuit') : francs(c.prix),
                       style: titre(15, hauteur: 1.25),
                     ),
+                    if (c.tranches && _salle.blocs[i].libres > 0)
+                      Text(
+                        tr('Payable en plusieurs fois'),
+                        style: texte(12, couleur: C.doux),
+                      ),
                     if (_salle.blocs[i].libres < 50)
                       Text(
                         _salle.blocs[i].libres == 0

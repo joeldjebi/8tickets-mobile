@@ -4,10 +4,13 @@ import 'salle.dart';
 import 'langue.dart';
 
 class Categorie {
-  const Categorie(this.nom, this.prix, this.couleur);
+  const Categorie(this.nom, this.prix, this.couleur, {this.tranches = false});
   final String nom;
   final int prix;
   final int couleur;
+
+  /// Payable en plusieurs fois.
+  final bool tranches;
 }
 
 /// Ce qui reste à vendre, dans les mots du site.
@@ -47,6 +50,7 @@ class Evenement {
             (t['priceXof'] as num).toInt(),
             0xFF000000 |
                 int.parse((t['color'] as String).substring(1), radix: 16),
+            tranches: t['instalments'] == true,
           ),
       ];
 

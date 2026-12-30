@@ -823,6 +823,10 @@ class _PagePaiementState extends State<PagePaiement>
             _c,
             service: widget.service,
             fait: (c) => unawaited(_changer(c)),
+            accueil: () {
+              widget.service.portefeuille.onglet.value = 0;
+              Navigator.of(context).popUntil((r) => r.isFirst);
+            },
           ),
         ],
       ],

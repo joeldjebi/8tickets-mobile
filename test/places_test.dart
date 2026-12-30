@@ -19,6 +19,7 @@ Evenement evenement(
   Map<String, dynamic> plan,
   Map<String, dynamic> zones, [
   int categories = 3,
+  bool tranches = false,
 ]) => Evenement.lire({
   'slug': 'essai',
   'title': 'Une longue soirée au bord de la lagune',
@@ -37,7 +38,12 @@ Evenement evenement(
   'salesOpen': true,
   'ticketTypes': [
     for (var i = 0; i < categories; i++)
-      {'name': 'Cat. $i', 'priceXof': 3000 - 1000 * i, 'color': '#E31837'},
+      {
+        'name': 'Cat. $i',
+        'priceXof': 3000 - 1000 * i,
+        'color': '#E31837',
+        'instalments': tranches && i == 0,
+      },
   ],
 });
 
@@ -236,6 +242,35 @@ void main() {
     await t.tap(find.text('Cat. 0'));
     await t.pumpAndSettle();
     expect(choix(t), isEmpty);
+  });
+
+  testWidgets('la catégorie dit si elle se paie en plusieurs fois', (t) async {
+    final numerotee = _salles['anoumabo'] as Map<String, dynamic>;
+    for (final (plan, zones, mot) in [
+      (numerotee['plan'], numerotee['zones'], 'En plusieurs fois'),
+      (
+        {
+          'placement': 'libre',
+          'rings': [
+            {
+              'blocks': [
+                {'id': 'Libre A', 'capacity': 500},
+              ],
+            },
+          ],
+        },
+        {
+          'Libre A': [0],
+        },
+        'Payable en plusieurs fois',
+      ),
+    ]) {
+      final n = mot.startsWith('Payable') ? 1 : 3;
+      await ouvrir(t, evenement(plan, zones, n, true), lettres: 1.3);
+      expect(find.text(mot), findsOneWidget);
+      expect(t.takeException(), isNull);
+      await t.pumpWidget(const SizedBox());
+    }
   });
 
   testWidgets('places non numérotées : des quantités', (t) async {
