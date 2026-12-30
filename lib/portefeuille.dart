@@ -232,6 +232,18 @@ class Portefeuille extends ChangeNotifier {
     Siege s,
   ) async => _retenir(e, c, await _service.reprendre(c.jeton, cle, s.ref!));
 
+  /// Demande la revente, puis relit l'état des billets.
+  Future<Commande?> revendre(Evenement e, Commande c, Siege s) async {
+    final cle = c.renforce ? await Cle.laCle() : null;
+    await _service.revendre(c.jeton, cle, s.revente!.ref);
+    return _retenir(e, c, await _service.etat(c.jeton));
+  }
+
+  Future<Commande?> retirerRevente(Evenement e, Commande c, Siege s) async {
+    await _service.retirerRevente(c.jeton, s.revente!.ref);
+    return _retenir(e, c, await _service.etat(c.jeton));
+  }
+
   // ---------- Messages du site ----------
   static const _clePush = 'push';
   Future<void> _file = Future.value();
@@ -288,7 +300,9 @@ class Portefeuille extends ChangeNotifier {
   bool _attendu(Achat a) {
     if (a.commande.aRembourser) return !a.commande.rendu;
     // Un versement, le stock ou la date limite ont pu bouger.
-    if (a.commande.enPlan) return true;
+    if (a.commande.enPlan || a.commande.payee && a.commande.reventeSuivie) {
+      return true;
+    }
     return a.commande.payee &&
         a.evenement.debut.isAfter(DateTime.now()) &&
         !(_enLigne?.contains(a.evenement.slug) ?? true);
@@ -296,6 +310,14 @@ class Portefeuille extends ChangeNotifier {
 
   /// Ce que le site dit maintenant de cette commande ; vide, rien de neuf.
   Future<Commande?> _nouvelle(Achat a) async {
+    if (a.commande.payee && a.commande.reventeSuivie) {
+      try {
+        final c = a.commande.avecEtat(await _service.etat(a.commande.jeton));
+        return jsonEncode(c.json) == jsonEncode(a.commande.json) ? null : c;
+      } catch (_) {
+        // Plus de billet à montrer : la commande dit pourquoi, ci-dessous.
+      }
+    }
     try {
       final c = await _service.commande(a.commande.jeton);
       return c.annulation == a.commande.annulation &&

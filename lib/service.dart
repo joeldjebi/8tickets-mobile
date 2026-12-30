@@ -13,6 +13,7 @@ import 'favoris.dart';
 import 'nouveautes.dart';
 import 'portefeuille.dart';
 import 'push.dart';
+import 'revente.dart';
 import 'langue.dart';
 import 'mise_a_jour.dart';
 import 'vendre.dart';
@@ -180,6 +181,32 @@ class Service {
       'from': ?await suivi.de(slug),
     }),
   );
+
+  // ---------- Revente ----------
+  /// Billets rendus par des spectateurs, du moins cher au plus cher.
+  Future<List<Offre>> reventes(String slug) async => [
+    for (final o
+        in await _get('events/${Uri.encodeComponent(slug)}/resales') as List)
+      Offre.lire(o as Map<String, dynamic>),
+  ];
+
+  /// Garde cette place le temps de payer.
+  Future<Commande> prendreRevente(
+    String slug,
+    String id, {
+    String? remplace,
+  }) async => _commande(
+    await _post('events/${Uri.encodeComponent(slug)}/resales/$id/order', {
+      'replaces': ?remplace,
+    }),
+  );
+
+  /// Remet un billet en vente. `cle` : il est lié à ce téléphone, qui signe.
+  Future<void> revendre(String jeton, Cle? cle, String ref) async => cle == null
+      ? await _post('orders/$jeton/resale', {'ref': ref})
+      : await _signee(jeton, 'resale', cle, 'revente', ref);
+  Future<void> retirerRevente(String jeton, String ref) =>
+      _post('orders/$jeton/resale/withdraw', {'ref': ref});
 
   /// Applique un code promo ; vide, le retire. Rend la commande et son nouveau prix.
   Future<Commande> promo(String jeton, String code) async =>

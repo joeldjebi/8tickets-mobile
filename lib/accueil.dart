@@ -16,6 +16,7 @@ import 'paiement.dart';
 import 'portefeuille.dart';
 import 'push.dart';
 import 'retrouver.dart';
+import 'revente.dart';
 import 'service.dart';
 import 'talon.dart';
 import 'theme.dart';
@@ -511,7 +512,7 @@ class _PageBilletsState extends State<PageBillets> {
                           for (final o in titres)
                             switch (o) {
                               _Onglet.venir => tr('À venir'),
-                              _Onglet.envoyes => tr('Envoyés'),
+                              _Onglet.envoyes => _partisEn(listes[o]!),
                               _Onglet.passes => tr('Passés'),
                             },
                         ],
@@ -583,6 +584,13 @@ class _PageBilletsState extends State<PageBillets> {
                 _ProchaineSortie(a, ouvrir: () => _ouvrir(a))
               else
                 _souche(a, ou),
+              if (ou == _Onglet.venir && Empechement.utile(a.commande))
+                Empechement(
+                  portefeuille,
+                  a.evenement,
+                  a.commande,
+                  envoyer: a.commande.renforce ? () => _ouvrir(a) : null,
+                ),
               if (ou != _Onglet.envoyes &&
                   avisPossible(a.evenement, a.commande))
                 DonnerAvis(portefeuille.avis, a.evenement, a.commande),
@@ -600,6 +608,14 @@ class _PageBilletsState extends State<PageBillets> {
       ),
     ],
   ];
+
+  /// Envoyés, revendus, ou les deux.
+  static String _partisEn(List<Achat> l) =>
+      l.every((a) => a.commande.revendu == null)
+      ? tr('Envoyés')
+      : l.every((a) => a.commande.envois == null)
+      ? tr('Revendus')
+      : tr('Partis');
 
   void _ouvrir(Achat a) => unawaited(
     Navigator.of(context).push(
@@ -692,7 +708,10 @@ class _PageBilletsState extends State<PageBillets> {
                           style: texte(12.5, couleur: C.doux),
                         ),
                         if (ou == _Onglet.envoyes
-                                ? a.commande.envois
+                                ? [
+                                    ?a.commande.revendu,
+                                    ?a.commande.envois,
+                                  ].join('\n')
                                 : a.commande.provenance
                             case final mot?)
                           Padding(
@@ -731,7 +750,24 @@ class _PageBilletsState extends State<PageBillets> {
           ),
           droite: Column(
             mainAxisAlignment: MainAxisAlignment.center,
-            children: a.commande.aRembourser
+            children: ou == _Onglet.envoyes && a.commande.envois == null
+                ? [
+                    FittedBox(
+                      child: Text(
+                        francs(
+                          a.commande.revendues.fold(0, (n, r) => n + r.rend),
+                        ),
+                        style: titre(19, couleur: C.accent),
+                      ),
+                    ),
+                    Text(
+                      a.commande.revendues.every((r) => r.rendu)
+                          ? tr('remboursé')
+                          : tr('à rembourser'),
+                      style: texte(11, gras: true),
+                    ),
+                  ]
+                : a.commande.aRembourser
                 ? [
                     FittedBox(
                       child: Text(

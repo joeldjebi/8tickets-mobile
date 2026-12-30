@@ -643,4 +643,70 @@ const anglais = <String, String>{
   'Payez le reste avant le {0}': 'Pay the rest before {0}',
   'Arrêté': 'Stopped',
   'à payer': 'to pay',
+  'Quel billet revendre ?': 'Which ticket do you want to resell?',
+  'Revendre mon billet': 'Resell my ticket',
+  'Votre dernière demande n’a pas abouti : {0}':
+      'Your last request was not accepted: {0}',
+  'Vous l’avez payé': 'You paid',
+  'Frais de l’opérateur': 'Payment operator fee',
+  'Vous récupérez': 'You get back',
+  '8Tickets confirme, puis propose votre place':
+      '8Tickets confirms, then offers your place',
+  'Votre place est proposée': 'Your place is offered',
+  'Rendus par des spectateurs qui ne peuvent plus venir. Un nouveau billet est créé pour vous.':
+      'Returned by people who can no longer come. A new ticket is created for you.',
+  'Les acheteurs la voient à {0}, frais de revente compris.':
+      'Buyers see it at {0}, resale fee included.',
+  'Si elle est achetée': 'If it is bought',
+  'Votre billet s’arrête et nous vous remboursons.':
+      'Your ticket stops working and we refund you.',
+  'Si elle ne part pas': 'If it does not sell',
+  'Après le {0}, votre billet reste à vous et marche à l’entrée.':
+      'After {0}, your ticket stays yours and works at the entrance.',
+  'Demander la revente': 'Request the resale',
+  'Mettre en vente': 'Put on sale',
+  'Garder mon billet': 'Keep my ticket',
+  'Demande envoyée': 'Request sent',
+  'Mise en vente': 'Put on sale',
+  'Proposée aux acheteurs': 'Offered to buyers',
+  'Nous vérifions votre demande': 'We are checking your request',
+  'à {0}, frais de revente compris': 'at {0}, resale fee included',
+  'Un acheteur est en train de payer': 'A buyer is paying right now',
+  'Achetée : vous récupérez {0}': 'Bought: you get back {0}',
+  'Fin des reventes : {0}': 'Resale ends: {0}',
+  'Tant qu’il n’est pas acheté, votre billet reste valable.':
+      'Until it is bought, your ticket stays valid.',
+  'Retirer de la vente': 'Take off sale',
+  'Un empêchement ?': 'Can’t make it?',
+  'Revendez votre billet ici.': 'Resell your ticket here.',
+  'Revendez votre billet ici, ou envoyez-le à un ami.':
+      'Resell your ticket here, or send it to a friend.',
+  'Revendre': 'Resell',
+  'Envoyer': 'Send',
+  'Le temps est écoulé : la place n’est plus gardée.':
+      'Time is up: the place is no longer held.',
+  '{0} en revente, dès {1}': '{0} on resale, from {1}',
+  '{0} en revente': '{0} on resale',
+  'Billet en revente': 'Resale ticket',
+  'Rendu par un spectateur qui ne peut plus venir. Un nouveau billet est créé pour vous.':
+      'Returned by someone who can no longer come. A new ticket is created for you.',
+  'Cette place est gardée pour vous.': 'This place is held for you.',
+  'Billet {0} + frais de revente {1}': 'Ticket {0} + resale fee {1}',
+  'Au prix de départ': 'At the original price',
+  'Prendre cette place': 'Take this place',
+  'Voir les {0} billets': 'See all {0} tickets',
+  '{0} billets': '{0} tickets',
+  '1 billet': '1 ticket',
+  'Revente demandée': 'Resale requested',
+  'Billet revendu': 'Ticket resold',
+  'En vente': 'On sale',
+  '{0} billets revendus': '{0} tickets resold',
+  'Frais de revente': 'Resale fee',
+  'Billet en revente, confirmé par 8Tickets. Il sera à votre nom et ne pourra pas être revendu.':
+      'Resale ticket, confirmed by 8Tickets. It will be yours and cannot be resold.',
+  'Nous vous remboursons {0}. Un e-mail vous préviendra quand l’argent est parti.':
+      'We are refunding you {0}. An email will tell you when the money has been sent.',
+  '{0} : vous récupérez {1}': '{0}: you get back {1}',
+  'Revendus': 'Resold',
+  'Partis': 'Sent / resold',
 };

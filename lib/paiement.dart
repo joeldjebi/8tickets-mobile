@@ -1033,12 +1033,24 @@ class _PagePaiementState extends State<PagePaiement>
           const SizedBox(height: 14),
         ],
         if (_c.frais > 0) ...[
-          ligne(tr('Frais de commande'), _c.frais),
+          ligne(
+            _c.revente ? tr('Frais de revente') : tr('Frais de commande'),
+            _c.frais,
+          ),
           const SizedBox(height: 14),
         ],
         Divider(height: 1, color: C.trait),
         const SizedBox(height: 14),
         ligne(tr('Total à payer'), _c.total, fort: true),
+        if (_c.revente) ...[
+          const SizedBox(height: 10),
+          Text(
+            tr(
+              'Billet en revente, confirmé par 8Tickets. Il sera à votre nom et ne pourra pas être revendu.',
+            ),
+            style: texte(13.5, couleur: C.doux),
+          ),
+        ],
       ],
     );
   }

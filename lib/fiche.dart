@@ -10,6 +10,7 @@ import 'briques.dart';
 import 'evenement.dart';
 import 'places.dart';
 import 'scene.dart';
+import 'revente.dart';
 import 'service.dart';
 import 'sortie.dart';
 import 'talon.dart';
@@ -353,6 +354,11 @@ class _PageFicheState extends State<PageFiche> {
                     : tr('Touchez un prix, ses places s’allument.'),
                 style: texte(13.5, couleur: C.doux),
               ),
+              if (_e.annulation == null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 14),
+                  child: Reventes(_e, service: widget.service),
+                ),
               const SizedBox(height: 10),
               _salle(t),
               const SizedBox(height: 30),

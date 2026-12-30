@@ -12,6 +12,7 @@ import 'ecran.dart';
 import 'envoi.dart';
 import 'evenement.dart';
 import 'portefeuille.dart';
+import 'revente.dart';
 import 'service.dart';
 import 'talon.dart';
 import 'theme.dart';
@@ -199,7 +200,7 @@ class _PageBilletState extends State<PageBillet>
     final etat = WidgetsBinding.instance.lifecycleState;
     if (_demande ||
         _c.annulee ||
-        _c.toutEntre ||
+        (_c.toutEntre && !_c.reventeSuivie) ||
         (etat != null && etat != AppLifecycleState.resumed)) {
       return;
     }
@@ -624,6 +625,18 @@ class _PageBilletState extends State<PageBillet>
 
   /// À la place du QR code fixe : le QR tournant, ou ce qu'il manque pour le voir.
   Widget _renforce(int i, Siege s) {
+    if (s.revente case final r? when r.etat == EtatRevente.vendue) {
+      return _etat(
+        tr('Billet revendu'),
+        r.rendu
+            ? tr('Nous vous avons remboursé {0}.', [francs(r.rend)])
+            : tr(
+                'Nous vous remboursons {0}. Un e-mail vous préviendra quand l’argent est parti.',
+                [francs(r.rend)],
+              ),
+        icone: Icone.coche,
+      );
+    }
     if (s.envoye case final v?) {
       return _etat(
         tr('Billet envoyé'),
@@ -882,25 +895,53 @@ class _PageBilletState extends State<PageBillet>
               ),
             ),
           ),
-        if (_c.renforce &&
-            _ici &&
-            !_c.annulee &&
-            s.entree == null &&
-            s.envoye == null)
-          Appui(
-            onTap: () => _envoyer(s),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 2, 20, 12),
-              child: Text(
-                tr('Envoyer ce billet à un ami'),
-                style: texte(15, gras: true, couleur: C.accent),
-              ),
-            ),
-          ),
+        if (!_c.annulee && s.entree == null && s.envoye == null) _gestes(s),
         if (avisPossible(widget.evenement, _c))
           DonnerAvis(widget.portefeuille.avis, widget.evenement, _c)
-        else if (!_c.annulee)
+        else if (!_c.annulee && s.envoye == null)
           _reperes(),
+      ],
+    );
+  }
+
+  /// Donner ou revendre ce billet, tant qu'il est à lui.
+  Widget _gestes(Siege s) {
+    final mien = !_c.renforce || _ici, r = s.revente;
+    Future<void> suivre(Future<Commande?> quoi) async {
+      final c = await quoi;
+      if (c != null && mounted) _changer(c);
+    }
+
+    Widget lien(String mot, VoidCallback onTap) => Appui(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 2, 12, 12),
+        child: Text(mot, style: texte(15, gras: true, couleur: C.accent)),
+      ),
+    );
+    final e = widget.evenement, p = widget.portefeuille;
+    return Wrap(
+      alignment: WrapAlignment.center,
+      children: [
+        if (r != null && r.active)
+          lien(
+            tr('{0} : vous récupérez {1}', [r.mot, francs(r.rend)]),
+            () => unawaited(suivre(suivreRevente(context, p, e, _c, s))),
+          )
+        else ...[
+          if (_c.renforce && _ici)
+            lien(
+              r == null
+                  ? tr('Envoyer ce billet à un ami')
+                  : tr('Envoyer à un ami'),
+              () => _envoyer(s),
+            ),
+          if (r != null && mien)
+            lien(
+              tr('Revendre'),
+              () => unawaited(suivre(revendre(context, p, e, _c, s))),
+            ),
+        ],
       ],
     );
   }

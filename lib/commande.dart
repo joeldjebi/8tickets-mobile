@@ -13,6 +13,7 @@ class Siege {
       ref = j['ref'] as String?,
       porte = j['entrance'] as String?,
       envoye = Envoi.lire(j['sent']),
+      revente = Revente.lire(j['resale']),
       entree = DateTime.tryParse(j['usedAt'] as String? ?? '')?.toUtc();
   final String id, categorie;
   final int prix;
@@ -29,6 +30,9 @@ class Siege {
 
   /// Envoyé à quelqu'un d'autre : il n'est plus ici.
   final Envoi? envoye;
+
+  /// Remise en vente : possible, en cours ou faite. Vide quand elle ne l'est pas.
+  final Revente? revente;
 
   /// Heure du scan à la porte.
   final DateTime? entree;
@@ -75,6 +79,61 @@ class Envoi {
   static Envoi? lire(Object? j) => j is Map
       ? Envoi._(j['to'] as String? ?? '', j['canTakeBack'] == true)
       : null;
+}
+
+enum EtatRevente { possible, demandee, enVente, enAchat, vendue }
+
+/// La revente d'une place par celui qui l'a payée.
+class Revente {
+  Revente._(Map j, this.etat)
+    : ref = j['ref'] as String,
+      prix = (j['priceXof'] as num).toInt(),
+      frais = (j['feeXof'] as num).toInt(),
+      rend = (j['backXof'] as num).toInt(),
+      total = (j['totalXof'] as num).toInt(),
+      fin = DateTime.parse(j['closesAt'] as String).toUtc(),
+      depuis = DateTime.tryParse(j['at'] as String? ?? '')?.toUtc(),
+      motif = j['reason'] as String?,
+      rendu = j['refundedAt'] != null,
+      accord = j['manual'] == true;
+  final String ref;
+  final EtatRevente etat;
+
+  /// Payé par le client ; frais de l'opérateur retirés ; ce qu'il récupère ;
+  /// ce que paie l'acheteur.
+  final int prix, frais, rend, total;
+
+  /// Heure limite pour trouver un acheteur, et dernier changement.
+  final DateTime fin;
+  final DateTime? depuis;
+
+  /// Pourquoi la demande précédente a été refusée.
+  final String? motif;
+
+  /// L'argent est parti.
+  final bool rendu;
+
+  /// 8Tickets doit confirmer avant de publier.
+  final bool accord;
+
+  bool get active => etat != EtatRevente.possible && etat != EtatRevente.vendue;
+  String get mot => switch (etat) {
+    EtatRevente.demandee => tr('Revente demandée'),
+    EtatRevente.vendue => tr('Billet revendu'),
+    _ => tr('En vente'),
+  };
+
+  static const _etats = {
+    'possible': EtatRevente.possible,
+    'requested': EtatRevente.demandee,
+    'listed': EtatRevente.enVente,
+    'buying': EtatRevente.enAchat,
+    'sold': EtatRevente.vendue,
+  };
+  static Revente? lire(Object? j) {
+    final etat = j is Map ? _etats[j['state']] : null;
+    return etat == null ? null : Revente._(j as Map, etat);
+  }
 }
 
 /// Les places d'une même catégorie : « 2 × Catégorie 1 ».
@@ -233,6 +292,7 @@ class Commande {
       plan = json['plan'] == null
           ? null
           : Plan.lire(json['plan'] as Map<String, dynamic>),
+      revente = json['resale'] == true,
       renforce = json['secured'] == true,
       apparition = DateTime.tryParse(
         json['revealAt'] as String? ?? '',
@@ -288,6 +348,9 @@ class Commande {
   final DateTime fin;
   final List<Siege> sieges;
 
+  /// Achat d'un billet en revente : `frais` sont les frais de revente.
+  final bool revente;
+
   /// Billets renforcés : un seul téléphone, et un QR code qui change sans arrêt.
   final bool renforce;
 
@@ -334,7 +397,10 @@ class Commande {
 
   /// « Envoyé à… » : des places sont parties chez quelqu'un d'autre.
   String? get envois {
-    final l = [for (final s in sieges) ?s.envoye];
+    final l = [
+      for (final s in sieges)
+        if (s.revente?.etat != EtatRevente.vendue) ?s.envoye,
+    ];
     if (l.isEmpty) return null;
     final a = {for (final e in l) e.a};
     return a.length > 1
@@ -343,6 +409,23 @@ class Commande {
         ? tr('Envoyé à une autre personne')
         : tr('Envoyé à {0}', [a.first]);
   }
+
+  /// Les places revendues, et ce que le client récupère.
+  List<Revente> get revendues => [for (final s in sieges) ?s.revente];
+  String? get revendu {
+    final l = revendues;
+    if (l.isEmpty) return null;
+    return l.length > 1
+        ? tr('{0} billets revendus', [l.length])
+        : tr('Billet revendu');
+  }
+
+  /// Une revente est en route, ou l'argent n'est pas encore parti.
+  bool get reventeSuivie => sieges.any(
+    (s) =>
+        (s.revente?.active ?? false) ||
+        s.revente?.etat == EtatRevente.vendue && !s.revente!.rendu,
+  );
 
   /// La même commande, avec ce que le site vient d'en dire : entrées, téléphone, envois.
   Commande avecEtat(Map<String, dynamic> etat) {
@@ -356,7 +439,9 @@ class Commande {
           {
             ...s as Map<String, dynamic>,
             'usedAt': (l[i] as Map)['usedAt'],
-            if (renforce) 'sent': (l[i] as Map)['sent'],
+            if (renforce || (l[i] as Map).containsKey('sent'))
+              'sent': (l[i] as Map)['sent'],
+            'resale': (l[i] as Map)['resale'],
             // L'organisateur peut changer les portes après l'achat.
             if ((l[i] as Map).containsKey('entrance'))
               'entrance': (l[i] as Map)['entrance'],

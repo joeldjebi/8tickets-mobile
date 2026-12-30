@@ -152,8 +152,8 @@ class _AppuiState extends State<Appui> {
   );
 }
 
-/// À passer à `true` quand le site affichera ses conditions de vente (`RELU` dans societe.ts).
-const conditionsEnLigne = false;
+/// Le site affiche ses conditions de vente.
+const conditionsEnLigne = true;
 
 /// Pages du site que les stores demandent de pouvoir ouvrir depuis l'app.
 class LiensLegaux extends StatelessWidget {

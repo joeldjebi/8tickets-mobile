@@ -8,6 +8,7 @@ import 'briques.dart';
 import 'commande.dart';
 import 'evenement.dart';
 import 'paiement.dart';
+import 'revente.dart';
 import 'salle.dart';
 import 'service.dart';
 import 'talon.dart';
@@ -58,7 +59,8 @@ class _PagePlacesState extends State<PagePlaces> with WidgetsBindingObserver {
   /// Mes places déjà gardées, si j'étais allé jusqu'au paiement.
   Commande? get _mienne {
     final c = widget.service.portefeuille.enCours[_e.slug];
-    return c != null && c.tenue ? c : null;
+    // Une place en revente n'est pas libre dans la salle : elle ne compte pas ici.
+    return c != null && c.tenue && !c.revente ? c : null;
   }
 
   bool get _libre => _e.placesLibres;
@@ -508,6 +510,9 @@ class _PagePlacesState extends State<PagePlaces> with WidgetsBindingObserver {
                     ),
                   ),
                   if (!_libre) SliverToBoxAdapter(child: _categories()),
+                  SliverToBoxAdapter(
+                    child: Reventes(_e, service: widget.service, ligne: true),
+                  ),
                   SliverFillRemaining(
                     hasScrollBody: false,
                     child: Montee(
