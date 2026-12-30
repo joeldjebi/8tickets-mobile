@@ -84,6 +84,7 @@ void main() {
     Size taille = const Size(390, 1100),
     double lettres = 1,
     Map<String, Object> garde = const {},
+    bool passes = false,
   }) async {
     envois.clear();
     etat = {'state': 'open', 'review': null};
@@ -123,6 +124,9 @@ void main() {
     await passe(t);
     s.portefeuille.onglet.value = 1;
     await passe(t);
+    if (!passes) return;
+    await t.tap(find.text(tr('Passés')));
+    await passe(t);
   }
 
   Color fond(WidgetTester t) =>
@@ -161,7 +165,7 @@ void main() {
     // Tout change sans quitter l'écran, même les textes déjà affichés.
     expect(C.sombre, isTrue);
     expect(
-      t.widget<Text>(find.text('Lagune Jazz').last).style!.color,
+      t.widget<Text>(find.text('Mes billets').first).style!.color,
       const Color(0xFFFFF1F3),
     );
     expect((await SharedPreferences.getInstance()).getString('mode'), 'sombre');
@@ -188,7 +192,7 @@ void main() {
   testWidgets('l’anglais suit le téléphone, puis le choix', (t) async {
     t.platformDispatcher.localesTestValue = const [Locale('en', 'GB')];
     t.platformDispatcher.localeTestValue = const Locale('en', 'GB');
-    await ouvrir(t);
+    await ouvrir(t, passes: true);
     expect(find.text('My tickets'), findsWidgets);
     expect(find.text('Leave a review'), findsOneWidget);
     // Le nom de la sortie est celui de l'organisateur.
@@ -213,7 +217,7 @@ void main() {
   });
 
   testWidgets('donner son avis, puis le changer', (t) async {
-    await ouvrir(t);
+    await ouvrir(t, passes: true);
     // Ni à venir, ni après soixante jours.
     expect(find.text('Donner mon avis'), findsOneWidget);
     await t.tap(find.text('Donner mon avis'));
@@ -254,6 +258,7 @@ void main() {
         taille: const Size(320, 568),
         lettres: 1.3,
         garde: {'langue': l},
+        passes: true,
       );
       await t.tap(find.bySemanticsLabel(tr('Réglages')));
       await passe(t);
@@ -282,7 +287,7 @@ void main() {
   }
 
   testWidgets('le site décide qui peut donner un avis', (t) async {
-    await ouvrir(t);
+    await ouvrir(t, passes: true);
     etat = {'state': 'absent', 'review': null};
     await t.tap(find.text('Donner mon avis'));
     await passe(t);

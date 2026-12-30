@@ -386,11 +386,15 @@ class Moyen {
       nom = trSite(j['name'] as String),
       prestataire = j['provider'] as String,
       essai = j['test'] == true,
-      libelle = j['showLabel'] != false;
+      libelle = j['showLabel'] != false,
+      logo = j['logoFile'] as String?;
   final String code, nom, prestataire;
 
   /// Le super admin peut n'afficher que l'emblème de l'opérateur.
   final bool libelle;
+
+  /// Le logo envoyé par le super admin ; sans lui, l'emblème dessiné dans l'app.
+  final String? logo;
 
   /// Aucun argent ne circule.
   final bool essai;

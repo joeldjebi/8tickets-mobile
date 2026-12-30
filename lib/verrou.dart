@@ -433,22 +433,22 @@ class LigneReglage extends StatelessWidget {
       child: Appui(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
+          padding: const EdgeInsets.symmetric(vertical: 6),
           child: Row(
             children: [
-              Dessin(icone, taille: 22),
+              Dessin(icone, taille: 20),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(nom, style: texte(14.5, gras: true)),
+                    Text(nom, style: texte(14, gras: true)),
                     Semantics(
                       liveRegion: souci != null,
                       child: Text(
                         souci ?? detail,
                         style: texte(
-                          12.5,
+                          12,
                           couleur: souci == null ? C.doux : C.alerte,
                         ),
                       ),
@@ -459,10 +459,16 @@ class LigneReglage extends StatelessWidget {
               const SizedBox(width: 12),
               ExcludeSemantics(
                 child: IgnorePointer(
-                  child: CupertinoSwitch(
-                    value: actif,
-                    activeTrackColor: C.rouge,
-                    onChanged: (_) {},
+                  child: SizedBox(
+                    width: 42,
+                    height: 32,
+                    child: FittedBox(
+                      child: CupertinoSwitch(
+                        value: actif,
+                        activeTrackColor: C.rouge,
+                        onChanged: (_) {},
+                      ),
+                    ),
                   ),
                 ),
               ),

@@ -572,126 +572,14 @@ class _PagePlacesState extends State<PagePlaces> with WidgetsBindingObserver {
     ],
   );
 
-  Widget _categories() {
-    final cartes = [for (final (i, c) in _e.categories.indexed) _carte(i, c)];
-    // Trois catégories tiennent côte à côte ; au-delà, on les fait défiler.
-    return cartes.length <= 3
-        ? Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            child: IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final (i, c) in cartes.indexed) ...[
-                    if (i > 0) const SizedBox(width: 8),
-                    Expanded(child: c),
-                  ],
-                ],
-              ),
-            ),
-          )
-        : SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            clipBehavior: Clip.none,
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            child: IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 8,
-                children: [
-                  for (final c in cartes) SizedBox(width: 122, child: c),
-                ],
-              ),
-            ),
-          );
-  }
-
-  Widget _carte(int i, Categorie c) {
-    final choisie = i == _cat, complet = _restantes(i) == 0;
-    return Appui(
-      choisi: choisie,
-      onTap: complet ? null : () => _categorie(i),
-      child: AnimatedContainer(
-        duration: Duration(milliseconds: calme(context) ? 0 : 350),
-        curve: douceur,
-        transform: Matrix4.translationValues(0, choisie ? -2 : 0, 0),
-        constraints: const BoxConstraints(minHeight: 54),
-        padding: const EdgeInsets.fromLTRB(10, 8, 9, 8),
-        decoration: BoxDecoration(
-          color: choisie ? C.choix : C.carte,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: choisie ? C.choix : C.voile(0x26),
-            width: 1.5,
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    c.nom,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: texte(
-                      11.5,
-                      gras: true,
-                      couleur: choisie
-                          ? C.surChoix.withValues(alpha: .8)
-                          : C.doux,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 4),
-                _pastille(c, choisie),
-              ],
-            ),
-            const SizedBox(height: 2),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                complet
-                    ? tr('Complet')
-                    : c.prix == 0
-                    ? tr('Gratuit')
-                    : francs(c.prix),
-                style: titre(
-                  16,
-                  couleur: choisie
-                      ? C.surChoix
-                      : complet
-                      ? C.doux
-                      : C.vin,
-                ),
-              ),
-            ),
-            if (c.tranches && !complet)
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  tr('En plusieurs fois'),
-                  style: texte(11.5, couleur: choisie ? C.surChoix : C.doux),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _pastille(Categorie c, bool sombre) => Container(
-    width: 12,
-    height: 12,
-    decoration: BoxDecoration(
-      color: Color(c.couleur),
-      borderRadius: BorderRadius.circular(5),
-      border: Border.all(
-        color: sombre ? C.surChoix.withValues(alpha: .33) : C.voile(0x40),
-        width: 1.5,
-      ),
+  Widget _categories() => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: CartesPrix(
+      _e.categories,
+      choisie: _cat,
+      complet: (i) => _restantes(i) == 0,
+      marge: 16,
+      choisir: _categorie,
     ),
   );
 
@@ -1105,3 +993,150 @@ class _Compteur extends StatelessWidget {
     ),
   );
 }
+
+/// Les prix, côte à côte. La fiche et le choix des places montrent les mêmes.
+class CartesPrix extends StatelessWidget {
+  const CartesPrix(
+    this.categories, {
+    super.key,
+    required this.choisie,
+    required this.choisir,
+    this.complet,
+    this.marge = 0,
+    this.taille = 16,
+  });
+  final List<Categorie> categories;
+  final int choisie;
+  final ValueChanged<int> choisir;
+  final bool Function(int)? complet;
+  final double marge, taille;
+
+  @override
+  Widget build(BuildContext context) {
+    final cartes = [
+      for (final (i, c) in categories.indexed) _carte(context, i, c),
+    ];
+    // Trois catégories tiennent côte à côte ; au-delà, on les fait défiler.
+    return cartes.length <= 3
+        ? Padding(
+            padding: EdgeInsets.symmetric(horizontal: marge),
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final (i, c) in cartes.indexed) ...[
+                    if (i > 0) const SizedBox(width: 8),
+                    Expanded(child: c),
+                  ],
+                ],
+              ),
+            ),
+          )
+        : SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            clipBehavior: Clip.none,
+            padding: EdgeInsets.symmetric(horizontal: marge),
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 8,
+                children: [
+                  for (final c in cartes) SizedBox(width: 122, child: c),
+                ],
+              ),
+            ),
+          );
+  }
+
+  Widget _carte(BuildContext context, int i, Categorie c) {
+    final choisie = i == this.choisie, complet = this.complet?.call(i) ?? false;
+    return Appui(
+      choisi: choisie,
+      onTap: complet ? null : () => choisir(i),
+      child: AnimatedContainer(
+        duration: Duration(milliseconds: calme(context) ? 0 : 350),
+        curve: douceur,
+        transform: Matrix4.translationValues(0, choisie ? -2 : 0, 0),
+        constraints: const BoxConstraints(minHeight: 54),
+        padding: const EdgeInsets.fromLTRB(10, 8, 9, 8),
+        decoration: BoxDecoration(
+          color: choisie ? C.choix : C.carte,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: choisie ? C.choix : C.voile(0x26),
+            width: 1.5,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          // Les prix restent alignés quand une seule carte a une ligne de plus.
+          mainAxisAlignment: categories.any((c) => c.tranches)
+              ? MainAxisAlignment.start
+              : MainAxisAlignment.center,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    c.nom,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: texte(
+                      11.5,
+                      gras: true,
+                      couleur: choisie
+                          ? C.surChoix.withValues(alpha: .8)
+                          : C.doux,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                _pastille(c, choisie),
+              ],
+            ),
+            const SizedBox(height: 2),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                complet
+                    ? tr('Complet')
+                    : c.prix == 0
+                    ? tr('Gratuit')
+                    : francs(c.prix),
+                style: titre(
+                  taille,
+                  couleur: choisie
+                      ? C.surChoix
+                      : complet
+                      ? C.doux
+                      : C.vin,
+                ),
+              ),
+            ),
+            if (c.tranches && !complet)
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  tr('En plusieurs fois'),
+                  style: texte(11.5, couleur: choisie ? C.surChoix : C.doux),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+Widget _pastille(Categorie c, bool sombre) => Container(
+  width: 12,
+  height: 12,
+  decoration: BoxDecoration(
+    color: Color(c.couleur),
+    borderRadius: BorderRadius.circular(5),
+    border: Border.all(
+      color: sombre ? C.surChoix.withValues(alpha: .33) : C.voile(0x40),
+      width: 1.5,
+    ),
+  ),
+);

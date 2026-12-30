@@ -72,25 +72,25 @@ class _Feuille extends StatelessWidget {
         child: SafeArea(
           top: false,
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(tr('Réglages'), style: titre(26)),
-                const SizedBox(height: 10),
+                Text(tr('Réglages'), style: titre(21)),
+                const SizedBox(height: 6),
                 ChoixNouveautes(service.nouveautes),
                 ChoixVerrou(service.verrou),
-                const SizedBox(height: 14),
-                Text(tr('Apparence'), style: texte(14, gras: true)),
-                const SizedBox(height: 8),
+                const SizedBox(height: 10),
+                Text(tr('Apparence'), style: texte(13, gras: true)),
+                const SizedBox(height: 6),
                 _Trois([
                   for (final m in Mode.values)
                     (_mode(m), m == r.mode, () => unawaited(r.choisirMode(m))),
                 ]),
-                const SizedBox(height: 20),
-                Text(tr('Langue'), style: texte(14, gras: true)),
-                const SizedBox(height: 8),
+                const SizedBox(height: 14),
+                Text(tr('Langue'), style: texte(13, gras: true)),
+                const SizedBox(height: 6),
                 _Trois([
                   for (final p in Parler.values)
                     (
@@ -99,14 +99,13 @@ class _Feuille extends StatelessWidget {
                       () => unawaited(r.choisirLangue(p)),
                     ),
                 ]),
-                const SizedBox(height: 14),
+                const SizedBox(height: 10),
                 Text(
                   tr(
                     'Automatique suit votre téléphone. Les textes des organisateurs restent dans leur langue.',
                   ),
-                  style: texte(13, couleur: C.doux),
+                  style: texte(12, couleur: C.doux),
                 ),
-                const SizedBox(height: 8),
                 const Center(child: LiensLegaux()),
               ],
             ),
@@ -124,7 +123,7 @@ class _Trois extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(4),
+    padding: const EdgeInsets.all(3),
     decoration: BoxDecoration(
       color: C.poudre,
       borderRadius: BorderRadius.circular(99),
@@ -138,7 +137,7 @@ class _Trois extends StatelessWidget {
               onTap: toucher,
               child: AnimatedContainer(
                 duration: Duration(milliseconds: calme(context) ? 0 : 250),
-                height: 46,
+                height: 38,
                 padding: const EdgeInsets.symmetric(horizontal: 8),
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
@@ -150,7 +149,7 @@ class _Trois extends StatelessWidget {
                   child: Text(
                     nom,
                     style: texte(
-                      14.5,
+                      13.5,
                       gras: true,
                       couleur: ici ? Colors.white : C.vin,
                     ),

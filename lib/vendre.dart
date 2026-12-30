@@ -11,7 +11,6 @@ import 'commande.dart';
 import 'evenement.dart';
 import 'langue.dart';
 import 'service.dart';
-import 'sortie.dart';
 import 'theme.dart';
 
 // Partage, itinéraire, agenda, liste d'attente, lien de suivi et code promo :
@@ -43,10 +42,6 @@ String _endroit(Evenement e) =>
 String motPartage(Evenement e) =>
     '${e.nom}, ${tr('{0} à {1}', [langue == 'fr' ? dateLongue(e.debut).toLowerCase() : dateLongue(e.debut), heure(e.debut)])}, ${e.lieu}, ${e.commune}. ${adresseDe(e)}';
 
-/// WhatsApp absent, la même adresse s'ouvre dans le navigateur.
-Future<bool> surWhatsApp(Evenement e) =>
-    _ouvrir('https://wa.me/?text=${Uri.encodeComponent(motPartage(e))}');
-
 /// Le panneau du téléphone ; à défaut, le lien est copié. Vrai s'il l'a été.
 Future<bool> partager(Evenement e) async {
   if (await _telephone('partager', {'texte': motPartage(e), 'titre': e.nom})) {
@@ -72,50 +67,6 @@ Future<bool> dansAgenda(Evenement e) async =>
     await _ouvrir(
       '$site/api/events/${Uri.encodeComponent(e.slug)}/calendar.ics',
     );
-
-/// Un petit bouton rond et long, à plusieurs sur une ligne.
-class Geste extends StatelessWidget {
-  const Geste(this.icone, this.mot, {super.key, required this.onTap});
-  final Icone icone;
-  final String mot;
-  final Future<bool> Function() onTap;
-
-  @override
-  Widget build(BuildContext context) => Appui(
-    creux: .94,
-    onTap: () async {
-      final oui = await onTap();
-      if (!oui && context.mounted) {
-        dire(context, tr('Impossible à ouvrir ici.'));
-      }
-    },
-    child: Container(
-      constraints: const BoxConstraints(minHeight: 44),
-      padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 10),
-      decoration: BoxDecoration(
-        color: C.poudre,
-        borderRadius: BorderRadius.circular(99),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Dessin(icone, taille: 18, trait: 2.2),
-          const SizedBox(width: 8),
-          Flexible(child: Text(mot, style: texte(14, gras: true))),
-        ],
-      ),
-    ),
-  );
-}
-
-class Gestes extends StatelessWidget {
-  const Gestes(this.gestes, {super.key});
-  final List<Widget> gestes;
-
-  @override
-  Widget build(BuildContext context) =>
-      Wrap(spacing: 8, runSpacing: 8, children: gestes);
-}
 
 // ---------- Liens du site ----------
 /// `https://8tickets.com/evenement/<slug>?de=<code>` : la sortie, et le lien suivi.

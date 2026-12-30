@@ -789,24 +789,37 @@ class _PagePaiementState extends State<PagePaiement>
           )
         else ...[
           LayoutBuilder(
-            builder: (_, c) => Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              children: [
-                for (final (i, m) in moyens.indexed)
-                  SizedBox(
-                    // La carte, et le dernier opérateur d'une liste impaire,
-                    // prennent toute la largeur.
-                    width:
-                        m.carte ||
-                            (i.isEven &&
-                                (i == moyens.length - 1 || moyens[i + 1].carte))
-                        ? c.maxWidth
-                        : (c.maxWidth - 10) / 2,
-                    child: Montee(rang: i, child: _tuile(m)),
-                  ),
-              ],
-            ),
+            builder: (_, c) {
+              // Les noms sont montrés pour tous, ou pour aucun.
+              final logos = moyens.every((m) => !m.libelle);
+              double largeur(int i) {
+                if (logos) return ((c.maxWidth - 20) / 3).floorToDouble();
+                final seul =
+                    i.isEven && (i == moyens.length - 1 || moyens[i + 1].carte);
+                return moyens[i].carte || seul
+                    ? c.maxWidth
+                    : (c.maxWidth - 10) / 2;
+              }
+
+              return SizedBox(
+                width: c.maxWidth,
+                child: Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: [
+                    for (final (i, m) in moyens.indexed)
+                      SizedBox(
+                        width: largeur(i),
+                        child: Montee(
+                          rang: i,
+                          child: _tuile(m, logos: logos),
+                        ),
+                      ),
+                  ],
+                ),
+              );
+            },
           ),
           if (moyens.any((m) => m.essai))
             Padding(
@@ -1031,7 +1044,39 @@ class _PagePaiementState extends State<PagePaiement>
   }
 
   /// Une petite carte aux couleurs de l'opérateur.
-  Widget _embleme(Moyen m, {double l = 66}) {
+  Widget _embleme(Moyen m, {double l = 66}) => m.logo == null
+      ? _dessine(m, l)
+      : ExcludeSemantics(
+          child: Transform.rotate(
+            angle: -.09,
+            child: Container(
+              width: l,
+              height: l * .64,
+              padding: EdgeInsets.all(l * .05),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(l * .15),
+                border: Border.all(color: C.voile(0x1F)),
+              ),
+              child: Image.network(
+                '$site/api/payments/logos/${Uri.encodeComponent(m.logo!)}',
+                fit: BoxFit.contain,
+                // Image absente : au moins le nom.
+                errorBuilder: (_, _, _) => Center(
+                  child: FittedBox(
+                    child: Text(
+                      m.nom,
+                      style: titre(l * .28, couleur: const Color(0xFF2A060C)),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+  /// L'emblème d'origine, dessiné ici : aucun fichier à télécharger.
+  Widget _dessine(Moyen m, double l) {
     final (nom, fond, encre) =
         _operateurs[m.code] ?? (m.carte ? '' : m.nom, C.bandeau, Colors.white);
     return ExcludeSemantics(
@@ -1063,75 +1108,42 @@ class _PagePaiementState extends State<PagePaiement>
     );
   }
 
-  Widget _tuile(Moyen m) {
-    // Masqué, le nom reste lu par les lecteurs d'écran.
-    final nom = m.libelle
-        ? Text(m.nom, style: texte(15.5, gras: true, hauteur: 1.2))
-        : Semantics(label: m.nom, child: const SizedBox(height: 18));
-    final suite = Dessin(
-      Icone.fleche,
-      taille: 19,
-      trait: 2.2,
-      couleur: C.accent,
-    );
-    return Appui(
-      creux: .96,
-      onTap: () => _choisir(m),
-      child: Container(
-        constraints: BoxConstraints(minHeight: m.carte ? 82 : 122),
-        padding: const EdgeInsets.fromLTRB(16, 16, 14, 14),
-        decoration: BoxDecoration(
-          color: C.carte,
-          borderRadius: BorderRadius.circular(22),
-          border: Border.all(color: C.voile(0x1F), width: 1.5),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x122A060C),
-              blurRadius: 18,
-              offset: Offset(0, 8),
-            ),
-          ],
-        ),
-        child: m.carte
-            ? Row(
-                children: [
-                  _embleme(m),
-                  const SizedBox(width: 18),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        nom,
-                        const SizedBox(height: 3),
-                        Text(
-                          tr('Sur une page sécurisée'),
-                          style: texte(12.5, couleur: C.doux, hauteur: 1.2),
-                        ),
-                      ],
-                    ),
-                  ),
-                  suite,
-                ],
-              )
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _embleme(m),
-                  const SizedBox(height: 18),
-                  Row(
-                    children: [
-                      Expanded(child: nom),
-                      const SizedBox(width: 6),
-                      suite,
-                    ],
-                  ),
-                ],
-              ),
+  Widget _tuile(Moyen m, {required bool logos}) => Appui(
+    creux: .96,
+    label: logos ? m.nom : null,
+    onTap: () => _choisir(m),
+    child: Container(
+      constraints: const BoxConstraints(minHeight: 60),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      alignment: logos ? Alignment.center : null,
+      decoration: BoxDecoration(
+        color: C.carte,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: C.voile(0x1F), width: 1.5),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x0D2A060C),
+            blurRadius: 12,
+            offset: Offset(0, 5),
+          ),
+        ],
       ),
-    );
-  }
+      child: logos
+          ? _embleme(m, l: 60)
+          : Row(
+              children: [
+                _embleme(m, l: 42),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Text(
+                    m.nom,
+                    style: texte(14, gras: true, hauteur: 1.2),
+                  ),
+                ),
+              ],
+            ),
+    ),
+  );
 
   // ---------- Panneau du bas ----------
   Widget _bas() => Container(

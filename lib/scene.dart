@@ -1,7 +1,9 @@
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import 'briques.dart';
 import 'evenement.dart';
 import 'service.dart';
 import 'teintes.dart';
@@ -31,6 +33,83 @@ class VolAffiche extends StatelessWidget {
       child: child,
     ),
   );
+}
+
+/// L'affiche seule, sur tout l'écran. Deux doigts l'agrandissent, un appui la ferme.
+class AfficheEnGrand extends StatelessWidget {
+  const AfficheEnGrand(this.evenement, {super.key});
+  final Evenement evenement;
+
+  @override
+  Widget build(BuildContext context) {
+    void fermer() => Navigator.of(context).pop();
+    return AnnotatedRegion(
+      value: SystemUiOverlayStyle.light,
+      child: Material(
+        color: const Color(0xFF120204),
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: GestureDetector(
+                excludeFromSemantics: true,
+                onTap: fermer,
+                child: InteractiveViewer(
+                  maxScale: 4,
+                  child: SafeArea(
+                    minimum: const EdgeInsets.all(16),
+                    child: Center(
+                      child: AspectRatio(
+                        aspectRatio: evenement.format,
+                        child: VolAffiche(
+                          evenement,
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(16),
+                            child: Image(
+                              image: imageAffiche(evenement),
+                              fit: BoxFit.cover,
+                              semanticLabel: tr('Affiche de {0}', [
+                                evenement.nom,
+                              ]),
+                              errorBuilder: (_, _, _) => Center(
+                                child: Text(
+                                  evenement.nom,
+                                  textAlign: TextAlign.center,
+                                  style: titre(28, couleur: Colors.white),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              right: 14,
+              top: MediaQuery.paddingOf(context).top + 4,
+              child: Appui(
+                label: tr('Fermer'),
+                creux: .9,
+                onTap: fermer,
+                child: Container(
+                  width: 46,
+                  height: 46,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: C.carte,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Dessin(Icone.croix, couleur: C.vin, trait: 2.4),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// L'affiche sous les projecteurs : elle se balance, penche sous le doigt,
@@ -107,10 +186,13 @@ class _SceneState extends State<Scene> with TickerProviderStateMixin {
         ecran = MediaQuery.sizeOf(context),
         haut = MediaQuery.paddingOf(context).top,
         h = min(
-          (ecran.height * .4).clamp(180.0, 400.0),
-          (ecran.width - 90) / e.format,
+          (ecran.height * .24).clamp(180.0, 300.0),
+          ecran.width * .66 / e.format,
         ),
-        l = h * e.format;
+        l = h * e.format,
+            // Une affiche large commence sous les boutons du haut.
+            dessus =
+            haut + (l > ecran.width - 236 ? 62 : 26);
     return GestureDetector(
       onHorizontalDragStart: (_) => _lache.stop(),
       onHorizontalDragUpdate: (d) => setState(
@@ -135,18 +217,13 @@ class _SceneState extends State<Scene> with TickerProviderStateMixin {
             Positioned.fill(
               child: RepaintBoundary(
                 child: CustomPaint(
-                  painter: _Projecteurs(
-                    _temps,
-                    _entree,
-                    t.accent,
-                    haut + 26 + h,
-                  ),
+                  painter: _Projecteurs(_temps, _entree, t.accent, dessus + h),
                 ),
               ),
             ),
             Column(
               children: [
-                SizedBox(height: haut + 26, width: double.infinity),
+                SizedBox(height: dessus, width: double.infinity),
                 SizedBox(
                   height: h + 46,
                   child: AnimatedBuilder(
@@ -262,28 +339,70 @@ class _SceneState extends State<Scene> with TickerProviderStateMixin {
             ),
           ),
         ),
-        VolAffiche(
-          e,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(14),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x88000000),
-                  blurRadius: 34,
-                  offset: Offset(0, 18),
+        Semantics(
+          container: true,
+          child: Appui(
+            label: tr('Voir l’affiche de {0} en grand', [e.nom]),
+            creux: .97,
+            onTap: () => _enGrand(context),
+            child: VolAffiche(
+              e,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x88000000),
+                      blurRadius: 34,
+                      offset: Offset(0, 18),
+                    ),
+                  ],
                 ),
-              ],
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(14),
+                  child: image(label: tr('Affiche de {0}', [e.nom])),
+                ),
+              ),
             ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(14),
-              child: image(label: tr('Affiche de {0}', [e.nom])),
+          ),
+        ),
+        Positioned(
+          top: h - 40,
+          left: l - 40,
+          child: IgnorePointer(
+            child: Container(
+              width: 32,
+              height: 32,
+              alignment: Alignment.center,
+              decoration: const BoxDecoration(
+                color: Color(0x99000000),
+                shape: BoxShape.circle,
+              ),
+              child: const Dessin(
+                Icone.loupe,
+                taille: 16,
+                trait: 2.4,
+                couleur: Colors.white,
+              ),
             ),
           ),
         ),
       ],
     );
   }
+
+  void _enGrand(BuildContext context) => Navigator.of(context).push(
+    PageRouteBuilder<void>(
+      opaque: false,
+      transitionDuration: Duration(milliseconds: calme(context) ? 0 : 350),
+      reverseTransitionDuration: Duration(
+        milliseconds: calme(context) ? 0 : 300,
+      ),
+      pageBuilder: (_, _, _) => AfficheEnGrand(widget.evenement),
+      transitionsBuilder: (_, a, _, page) =>
+          FadeTransition(opacity: a, child: page),
+    ),
+  );
 
   /// Les mots montent un à un, comme un nom qu'on annonce.
   Widget _titre(String nom) {

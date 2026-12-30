@@ -31,7 +31,9 @@ class PageFiche extends StatefulWidget {
 
 class _PageFicheState extends State<PageFiche> {
   final _defile = ScrollController();
-  final _cleSalle = GlobalKey();
+  final _cleSalle = GlobalKey(),
+      _clePrix = GlobalKey(),
+      _cleBillet = GlobalKey();
   Regard? _regard;
   Timer? _arrivee;
   bool _surBlanc = false, _salleVue = false;
@@ -62,7 +64,13 @@ class _PageFicheState extends State<PageFiche> {
   void _suivre() {
     if (!mounted) return;
     final h = MediaQuery.sizeOf(context).height,
-        b = _defile.hasClients && _defile.offset > h * .5;
+        billet = _cleBillet.currentContext?.findRenderObject() as RenderBox?,
+            // Le bandeau arrive avant que le billet passe sous les boutons.
+            b =
+            billet != null &&
+            billet.attached &&
+            billet.localToGlobal(Offset.zero).dy <
+                MediaQuery.paddingOf(context).top + 58;
     final boite = _cleSalle.currentContext?.findRenderObject() as RenderBox?;
     var vue = false;
     if (boite != null && boite.attached) {
@@ -87,9 +95,8 @@ class _PageFicheState extends State<PageFiche> {
     ),
   );
 
-  Future<bool> _partager() async {
+  Future<void> _partager() async {
     if (await partager(_e) && mounted) dire(context, tr('Lien copié.'));
-    return true;
   }
 
   void _allumer(int i) {
@@ -97,6 +104,40 @@ class _PageFicheState extends State<PageFiche> {
     _regard
       ?..categorie = _cat
       ..asseoir(null);
+    if (_cat >= 0) _montrerSalle();
+  }
+
+  /// Les prix et la salle entière ensemble à l'écran, sinon rien ne semble se passer.
+  void _montrerSalle() {
+    final salle = _cleSalle.currentContext?.findRenderObject() as RenderBox?,
+        prix = _clePrix.currentContext?.findRenderObject() as RenderBox?;
+    if (salle == null || prix == null) return;
+    final ecran = MediaQuery.sizeOf(context).height,
+        marges = MediaQuery.paddingOf(context);
+    final cache =
+            salle.localToGlobal(Offset.zero).dy +
+            salle.size.height -
+            (ecran - marges.bottom - 100),
+            // Le titre des prix reste sous le bandeau.
+            place =
+            prix.localToGlobal(Offset.zero).dy - marges.top - 72,
+        pas = min(cache, place);
+    if (pas <= 0) return;
+    final but = min(_defile.offset + pas, _defile.position.maxScrollExtent);
+    if (calme(context)) return _defile.jumpTo(but);
+    unawaited(
+      _defile.animateTo(
+        but,
+        duration: const Duration(milliseconds: 500),
+        curve: douceur,
+      ),
+    );
+  }
+
+  Future<void> _geste(Future<bool> Function(Evenement) quoi) async {
+    if (!await quoi(_e) && mounted) {
+      dire(context, tr('Impossible à ouvrir ici.'));
+    }
   }
 
   /// S'assoit à une bonne place, ou revient à la salle entière.
@@ -147,33 +188,23 @@ class _PageFicheState extends State<PageFiche> {
               Positioned(
                 left: 14,
                 top: marges.top + 4,
-                child: Appui(
-                  label: tr('Retour à l’agenda'),
-                  creux: .9,
-                  onTap: () => Navigator.of(context).pop(),
-                  child: Container(
-                    width: 46,
-                    height: 46,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: C.carte,
-                      shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                          color: Color(0x33000000),
-                          blurRadius: 14,
-                          offset: Offset(0, 4),
-                        ),
-                      ],
-                    ),
-                    child: Dessin(Icone.retour, couleur: C.vin, trait: 2.4),
-                  ),
+                child: _rond(
+                  Icone.retour,
+                  tr('Retour à l’agenda'),
+                  () => Navigator.of(context).pop(),
                 ),
               ),
               Positioned(
                 right: 14,
                 top: marges.top + 4,
-                child: Coeur(_e, favoris: widget.service.favoris, taille: 46),
+                child: Row(
+                  spacing: 8,
+                  children: [
+                    if (_e.annulation == null)
+                      _rond(Icone.partage, tr('Partager'), _partager),
+                    Coeur(_e, favoris: widget.service.favoris, taille: 46),
+                  ],
+                ),
               ),
               // Le texte s'efface avant de passer sous la barre.
               Positioned(
@@ -207,6 +238,29 @@ class _PageFicheState extends State<PageFiche> {
     );
   }
 
+  Widget _rond(Icone icone, String label, VoidCallback onTap) => Appui(
+    label: label,
+    creux: .9,
+    onTap: onTap,
+    child: Container(
+      width: 46,
+      height: 46,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: C.carte,
+        shape: BoxShape.circle,
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x33000000),
+            blurRadius: 14,
+            offset: Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Dessin(icone, couleur: C.vin, trait: 2.4),
+    ),
+  );
+
   Widget _bandeau(double haut) => Positioned(
     left: 0,
     right: 0,
@@ -218,7 +272,7 @@ class _PageFicheState extends State<PageFiche> {
           duration: const Duration(milliseconds: 200),
           child: Container(
             height: haut + 56,
-            padding: EdgeInsets.fromLTRB(72, haut, 72, 0),
+            padding: EdgeInsets.fromLTRB(72, haut, 126, 0),
             alignment: Alignment.centerLeft,
             decoration: BoxDecoration(
               color: C.fond,
@@ -254,6 +308,7 @@ class _PageFicheState extends State<PageFiche> {
               ),
             ),
             Padding(
+              key: _cleBillet,
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: _date(),
             ),
@@ -264,58 +319,76 @@ class _PageFicheState extends State<PageFiche> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                _e.annulation == null
-                    ? _e.description
-                    : '${tr('Cet événement est annulé.')} ${_e.annulation}',
-                style: texte(
-                  17,
-                  gras: _e.annulation != null,
-                  couleur: C.vin.withValues(alpha: .87),
-                  hauteur: 1.45,
+              if (_e.annulation case final motif?)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 26),
+                  child: Text(
+                    '${tr('Cet événement est annulé.')} $motif',
+                    style: texte(17, gras: true, hauteur: 1.45),
+                  ),
                 ),
+              if (Attente.utile(_e))
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 26),
+                  child: Attente(_e, service: widget.service),
+                ),
+              _section(
+                _e.venteOuverte
+                    ? tr('Choisissez votre place')
+                    : tr('Les places'),
+                key: _clePrix,
               ),
-              const SizedBox(height: 8),
+              CartesPrix(
+                _e.categories,
+                choisie: _cat,
+                choisir: _allumer,
+                taille: 19,
+              ),
+              const SizedBox(height: 10),
+              Text(
+                _e.placesLibres
+                    ? tr(
+                        'Places non numérotées : vous vous installez librement dans votre catégorie.',
+                      )
+                    : tr('Touchez un prix, ses places s’allument.'),
+                style: texte(13.5, couleur: C.doux),
+              ),
+              const SizedBox(height: 10),
+              _salle(t),
+              const SizedBox(height: 30),
+              _section(tr('À propos')),
+              if (_e.description.isNotEmpty) ...[
+                _Description(_e.description),
+                const SizedBox(height: 10),
+              ],
               Text(
                 tr('Organisé par {0}', [_e.organisateur]),
                 style: texte(13.5, couleur: C.doux),
               ),
               if (_e.annulation == null) ...[
-                const SizedBox(height: 16),
-                Gestes([
-                  Geste(
-                    Icone.partage,
-                    'WhatsApp',
-                    onTap: () => surWhatsApp(_e),
-                  ),
-                  Geste(Icone.fleche, tr('Envoyer le lien'), onTap: _partager),
-                  Geste(
-                    Icone.agenda,
-                    tr('Ajouter à mon agenda'),
-                    onTap: () => dansAgenda(_e),
-                  ),
-                ]),
-              ],
-              if (Attente.utile(_e)) Attente(_e, service: widget.service),
-              _section(tr('La salle'), '${_e.lieu}, ${_e.commune}'),
-              Gestes([
-                Geste(
-                  Icone.repere,
-                  tr('Itinéraire'),
-                  onTap: () => itineraire(_e),
+                const SizedBox(height: 30),
+                _section(tr('Bon à savoir')),
+                _info(
+                  Icone.porte,
+                  tr('Portes à {0}', [heure(_e.portes)]),
+                  tr('Venez en avance, l’entrée est plus rapide.'),
                 ),
-              ]),
-              const SizedBox(height: 14),
-              _salle(t),
-              _section(
-                tr('Les places'),
-                _e.placesLibres
-                    ? tr(
-                        'Places non numérotées : vous vous installez librement dans votre catégorie.',
-                      )
-                    : tr('Touchez un prix pour voir où vous serez.'),
-              ),
-              for (final (i, c) in _e.categories.indexed) _prix(i, c),
+                if (_e.categories.any((c) => c.tranches))
+                  _info(
+                    Icone.carte,
+                    tr('Payable en plusieurs fois'),
+                    [
+                      for (final c in _e.categories)
+                        if (c.tranches) c.nom,
+                    ].join(', '),
+                  ),
+                _info(
+                  Icone.billet,
+                  tr('Billet sur votre téléphone'),
+                  tr('Il est dans « Mes billets », même sans réseau.'),
+                  trait: false,
+                ),
+              ],
             ],
           ),
         ),
@@ -328,30 +401,108 @@ class _PageFicheState extends State<PageFiche> {
         j = _e.jour.difference(DateTime.utc(n.year, n.month, n.day)).inDays;
     return Pose(
       child: FormeBillet(
-        gauche: Row(
+        gauche: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Container(
-              constraints: const BoxConstraints(minWidth: 62),
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-              decoration: BoxDecoration(
-                color: C.rouge,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: BlocDate(_e.jour, inverse: true),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
+            Appui(
+              creux: .98,
+              onTap: _e.annulation == null ? () => _geste(dansAgenda) : null,
+              child: Row(
                 children: [
-                  Text(tr('Début à {0}', [heure(_e.debut)]), style: titre(18)),
-                  const SizedBox(height: 4),
-                  Text(
-                    tr('Portes à {0}', [heure(_e.portes)]),
-                    style: texte(13.5, couleur: C.doux),
+                  Container(
+                    constraints: const BoxConstraints(minWidth: 62),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: C.rouge,
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: BlocDate(_e.jour, inverse: true),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          tr('Début à {0}', [heure(_e.debut)]),
+                          style: titre(18),
+                        ),
+                        const SizedBox(height: 4),
+                        if (_e.annulation == null)
+                          Row(
+                            children: [
+                              Dessin(
+                                Icone.agenda,
+                                taille: 15,
+                                trait: 2.2,
+                                couleur: C.accent,
+                              ),
+                              const SizedBox(width: 5),
+                              Flexible(
+                                child: Text(
+                                  tr('Ajouter à mon agenda'),
+                                  style: texte(
+                                    12.5,
+                                    gras: true,
+                                    couleur: C.accent,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                      ],
+                    ),
                   ),
                 ],
+              ),
+            ),
+            const SizedBox(height: 10),
+            Divider(height: 1, color: C.voile(0x1F)),
+            Appui(
+              creux: .98,
+              onTap: () => _geste(itineraire),
+              child: Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Row(
+                  children: [
+                    Dessin(
+                      Icone.repere,
+                      taille: 20,
+                      trait: 2.2,
+                      couleur: C.accent,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _e.lieu,
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                            style: texte(13, gras: true, hauteur: 1.25),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${_e.commune} · ${tr('Itinéraire')}',
+                            style: texte(12.5, couleur: C.doux),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Dessin(
+                      Icone.chevron,
+                      taille: 15,
+                      trait: 2.6,
+                      couleur: C.accent,
+                    ),
+                  ],
+                ),
               ),
             ),
           ],
@@ -380,17 +531,44 @@ class _PageFicheState extends State<PageFiche> {
     );
   }
 
-  Widget _section(String nom, String fin) => Padding(
-    padding: const EdgeInsets.only(top: 30, bottom: 14),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Semantics(header: true, child: Text(nom, style: titre(26))),
-        const SizedBox(height: 5),
-        Text(fin, style: texte(14, couleur: C.doux)),
-      ],
-    ),
+  Widget _section(String nom, {Key? key}) => Padding(
+    key: key,
+    padding: const EdgeInsets.only(bottom: 10),
+    child: Semantics(header: true, child: Text(nom, style: titre(24))),
   );
+
+  Widget _info(Icone icone, String nom, String detail, {bool trait = true}) =>
+      Container(
+        padding: const EdgeInsets.symmetric(vertical: 13),
+        decoration: BoxDecoration(
+          border: trait ? Border(bottom: BorderSide(color: C.trait)) : null,
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 42,
+              height: 42,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: C.poudre,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Dessin(icone, taille: 20, trait: 2.2, couleur: C.accent),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(nom, style: texte(15, gras: true)),
+                  const SizedBox(height: 2),
+                  Text(detail, style: texte(13.5, couleur: C.doux)),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
 
   Widget _salle(Teintes t) {
     final r = _regard;
@@ -485,74 +663,6 @@ class _PageFicheState extends State<PageFiche> {
     );
   }
 
-  Widget _prix(int i, Categorie c) {
-    final choisie = i == _cat;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Appui(
-        choisi: choisie,
-        creux: .98,
-        onTap: () => _allumer(i),
-        child: AnimatedContainer(
-          duration: Duration(milliseconds: calme(context) ? 0 : 350),
-          curve: douceur,
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
-          decoration: BoxDecoration(
-            color: choisie ? C.choix : C.poudre,
-            borderRadius: BorderRadius.circular(18),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 18,
-                height: 18,
-                decoration: BoxDecoration(
-                  color: Color(c.couleur),
-                  borderRadius: BorderRadius.circular(6),
-                  border: Border.all(
-                    color: choisie
-                        ? C.surChoix.withValues(alpha: .4)
-                        : C.voile(0x33),
-                    width: 1.5,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      c.nom,
-                      style: texte(
-                        16,
-                        gras: true,
-                        couleur: choisie ? C.surChoix : C.vin,
-                      ),
-                    ),
-                    if (c.tranches)
-                      Text(
-                        tr('Payable en plusieurs fois'),
-                        style: texte(
-                          13,
-                          couleur: choisie ? C.surChoix : C.doux,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              Text(
-                c.prix == 0 ? tr('Gratuit') : francs(c.prix),
-                style: titre(20, couleur: choisie ? C.surChoix : C.vin),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   /// Le prix et le bouton, dans une barre flottante comme le menu.
   Widget _achat() {
     final c = _cat < 0 ? null : _e.categories[_cat],
@@ -623,6 +733,66 @@ class _PageFicheState extends State<PageFiche> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Trois lignes, puis « Lire la suite » s'il en reste.
+class _Description extends StatefulWidget {
+  const _Description(this.mots);
+  final String mots;
+
+  @override
+  State<_Description> createState() => _DescriptionState();
+}
+
+class _DescriptionState extends State<_Description> {
+  bool _tout = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = texte(
+      16,
+      couleur: C.vin.withValues(alpha: .87),
+      hauteur: 1.45,
+    );
+    return LayoutBuilder(
+      builder: (context, c) {
+        final mesure = TextPainter(
+          text: TextSpan(
+            text: widget.mots,
+            style: DefaultTextStyle.of(context).style.merge(style),
+          ),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+          maxLines: 3,
+        )..layout(maxWidth: c.maxWidth);
+        final longue = mesure.didExceedMaxLines;
+        mesure.dispose();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              widget.mots,
+              maxLines: _tout ? null : 3,
+              overflow: _tout ? null : TextOverflow.ellipsis,
+              style: style,
+            ),
+            if (longue)
+              Appui(
+                onTap: () => setState(() => _tout = !_tout),
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 44),
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    _tout ? tr('Réduire') : tr('Lire la suite'),
+                    style: texte(15, gras: true, couleur: C.accent),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 }

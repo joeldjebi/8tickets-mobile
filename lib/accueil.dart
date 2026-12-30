@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:math';
 import 'dart:ui';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'affichage.dart';
@@ -17,6 +19,7 @@ import 'retrouver.dart';
 import 'service.dart';
 import 'talon.dart';
 import 'theme.dart';
+import 'teintes.dart';
 import 'tranches.dart';
 import 'langue.dart';
 import 'mise_a_jour.dart';
@@ -207,12 +210,32 @@ bool _passe(Achat a) => a.evenement.debut.isBefore(
   DateTime.now().subtract(const Duration(hours: 12)),
 );
 
+/// Places de cet achat prêtes pour l'entrée : ni entrées, ni envoyées.
+int _prets(Achat a) => _encore(a)
+    ? a.commande.sieges
+          .where((s) => s.entree == null && s.envoye == null)
+          .length
+    : 0;
+
+/// Places envoyées à quelqu'un d'autre.
+int _partis(Achat a) =>
+    a.commande.payee ? a.commande.sieges.length - a.commande.restantes : 0;
+
+/// De l'argent est encore en jeu : à verser, ou à recevoir.
+bool _aFinir(Achat a) =>
+    (a.commande.enPlan && !_passe(a)) ||
+    (a.commande.aRembourser && !a.commande.rendu);
+
+/// Jours d'ici l'événement ; 0, c'est aujourd'hui.
+int _jours(Achat a) {
+  final n = DateTime.now().toUtc();
+  return a.evenement.jour
+      .difference(DateTime.utc(n.year, n.month, n.day))
+      .inDays;
+}
+
 /// Nombre de places prêtes pour l'entrée.
-int _aVenir(Portefeuille p) => p.billets
-    .where(_encore)
-    .expand((a) => a.commande.sieges)
-    .where((s) => s.entree == null && s.envoye == null)
-    .length;
+int _aVenir(Portefeuille p) => p.billets.fold(0, (n, a) => n + _prets(a));
 
 class _Barre extends StatelessWidget {
   const _Barre({
@@ -360,10 +383,66 @@ class _Barre extends StatelessWidget {
   }
 }
 
-class PageBillets extends StatelessWidget {
+/// Où se range un achat. Un onglet vide ne se montre pas.
+enum _Onglet { venir, envoyes, passes }
+
+class PageBillets extends StatefulWidget {
   const PageBillets({super.key, required this.service});
   final Service service;
+
+  @override
+  State<PageBillets> createState() => _PageBilletsState();
+}
+
+class _PageBilletsState extends State<PageBillets> {
+  Service get service => widget.service;
   Portefeuille get portefeuille => service.portefeuille;
+  final _pages = PageController();
+  _Onglet? _choisi;
+  List<_Onglet> _titres = [];
+
+  /// Les cartes montent à l'arrivée, pas quand on glisse d'un onglet à l'autre.
+  bool _glisse = false;
+
+  @override
+  void initState() {
+    super.initState();
+    portefeuille.onglet.addListener(_revenu);
+  }
+
+  @override
+  void dispose() {
+    portefeuille.onglet.removeListener(_revenu);
+    _pages.dispose();
+    super.dispose();
+  }
+
+  /// En revenant sur la page, on veut d'abord ses prochains billets.
+  void _revenu() {
+    setState(() => _choisi = null);
+    if (_pages.hasClients) _pages.jumpToPage(0);
+  }
+
+  void _aller(int i) {
+    if (calme(context)) return _pages.jumpToPage(i);
+    unawaited(
+      _pages.animateToPage(
+        i,
+        duration: const Duration(milliseconds: 400),
+        curve: douceur,
+      ),
+    );
+  }
+
+  /// Un onglet est apparu ou s'est vidé : on reste sur celui qu'on lisait.
+  void _suivre(List<_Onglet> titres) {
+    if (listEquals(titres, _titres)) return;
+    _titres = titres;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_pages.hasClients) return;
+      _pages.jumpToPage(max(0, _titres.indexOf(_choisi ?? _titres.first)));
+    });
+  }
 
   void _retrouver(BuildContext context) => Navigator.of(context).push(
     MaterialPageRoute<void>(
@@ -375,66 +454,161 @@ class PageBillets extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = portefeuille.billets, n = _aVenir(portefeuille);
+    if (l.isEmpty) return SafeArea(bottom: false, child: _vide(context));
+    final aFinir = l.where(_aFinir).toList(),
+        prets = l.where((a) => !_aFinir(a) && _prets(a) > 0).toList(),
+            // La veille et le jour même, le billet passe avant ce qui reste à payer.
+            urgent =
+            prets.isNotEmpty && _jours(prets.first) <= 1;
+    final listes = {
+      _Onglet.venir: [
+        if (urgent) prets.first,
+        ...aFinir,
+        ...prets.skip(urgent ? 1 : 0),
+      ],
+      _Onglet.envoyes: l.where((a) => _partis(a) > 0).toList(),
+      _Onglet.passes: [
+        for (final a in l)
+          if (!_aFinir(a) &&
+              _prets(a) == 0 &&
+              (_partis(a) == 0 || a.commande.restantes > 0))
+            a,
+      ],
+    }..removeWhere((_, l) => l.isEmpty);
+    final titres = listes.keys.toList();
+    _suivre(titres);
+    // Avec de simples billets à venir, un onglet seul n'apprend rien.
+    final onglets = titres.length > 1 || titres.first != _Onglet.venir;
     return SafeArea(
       bottom: false,
-      child: l.isEmpty
-          ? _vide(context)
-          : ListView(
-              padding: EdgeInsets.fromLTRB(
-                20,
-                14,
-                20,
-                MediaQuery.paddingOf(context).bottom + 24,
-              ),
-              children: [
-                _entete(switch (n) {
-                  0 =>
-                    l.any(_encore)
-                        ? tr('Vous êtes entré. Bonne soirée !')
-                        : tr('Aucune sortie à venir.'),
-                  1 => tr('1 place prête, même sans connexion'),
-                  _ => tr('{0} places prêtes, même sans connexion', [n]),
-                }),
-                const SizedBox(height: 16),
-                for (final (i, a) in l.indexed) ...[
-                  // Les sorties passées se rangent à part, sous les autres.
-                  if (_passe(a) && (i == 0 || !_passe(l[i - 1])))
-                    Padding(
-                      padding: EdgeInsets.only(
-                        top: i == 0 ? 0 : 10,
-                        bottom: 12,
-                      ),
-                      child: Text(tr('Déjà passées'), style: titre(20)),
-                    ),
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 14),
-                    child: Montee(
-                      rang: i,
-                      child: avisPossible(a.evenement, a.commande)
-                          ? Column(
-                              children: [
-                                _souche(context, a),
-                                DonnerAvis(
-                                  portefeuille.avis,
-                                  a.evenement,
-                                  a.commande,
-                                ),
-                              ],
-                            )
-                          : _souche(context, a),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 6),
-                Bouton(
-                  tr('Il manque un billet ?'),
-                  clair: true,
-                  onTap: () => _retrouver(context),
-                ),
-              ],
+      child: NestedScrollView(
+        headerSliverBuilder: (context, _) => [
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 16),
+            sliver: SliverToBoxAdapter(
+              child: _entete(switch (n) {
+                0 =>
+                  l.any(
+                        (a) =>
+                            _encore(a) &&
+                            a.commande.sieges.any((s) => s.entree != null),
+                      )
+                      ? tr('Vous êtes entré. Bonne soirée !')
+                      : tr('Aucune sortie à venir.'),
+                1 => tr('1 place prête, même sans connexion'),
+                _ => tr('{0} places prêtes, même sans connexion', [n]),
+              }),
             ),
+          ),
+          SliverOverlapAbsorber(
+            handle: NestedScrollView.sliverOverlapAbsorberHandleFor(context),
+            sliver: onglets
+                ? SliverPersistentHeader(
+                    pinned: true,
+                    delegate: _EnHaut(
+                      _TitresSoulignes(
+                        [
+                          for (final o in titres)
+                            switch (o) {
+                              _Onglet.venir => tr('À venir'),
+                              _Onglet.envoyes => tr('Envoyés'),
+                              _Onglet.passes => tr('Passés'),
+                            },
+                        ],
+                        pages: _pages,
+                        choisir: _aller,
+                      ),
+                    ),
+                  )
+                : const SliverToBoxAdapter(),
+          ),
+        ],
+        body: PageView(
+          controller: _pages,
+          onPageChanged: (i) => setState(() {
+            _choisi = titres[i];
+            _glisse = true;
+          }),
+          children: [
+            for (final o in titres)
+              Builder(
+                key: ValueKey(o),
+                builder: (context) => CustomScrollView(
+                  key: PageStorageKey(o),
+                  slivers: [
+                    SliverOverlapInjector(
+                      handle: NestedScrollView.sliverOverlapAbsorberHandleFor(
+                        context,
+                      ),
+                    ),
+                    SliverPadding(
+                      padding: EdgeInsets.fromLTRB(
+                        20,
+                        onglets ? 18 : 0,
+                        20,
+                        MediaQuery.paddingOf(context).bottom + 24,
+                      ),
+                      sliver: SliverList.list(
+                        children: _cartes(
+                          o,
+                          listes[o]!,
+                          prochaine: prets.firstOrNull,
+                          premier: o == titres.first,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
+
+  List<Widget> _cartes(
+    _Onglet ou,
+    List<Achat> liste, {
+    required Achat? prochaine,
+    required bool premier,
+  }) => [
+    for (final (i, a) in liste.indexed)
+      Padding(
+        key: ValueKey(a.commande.jeton),
+        padding: const EdgeInsets.only(bottom: 14),
+        child: () {
+          final carte = Column(
+            children: [
+              if (ou == _Onglet.venir && a == prochaine)
+                _ProchaineSortie(a, ouvrir: () => _ouvrir(a))
+              else
+                _souche(a, ou),
+              if (ou != _Onglet.envoyes &&
+                  avisPossible(a.evenement, a.commande))
+                DonnerAvis(portefeuille.avis, a.evenement, a.commande),
+            ],
+          );
+          return premier && !_glisse ? Montee(rang: i, child: carte) : carte;
+        }(),
+      ),
+    if (premier) ...[
+      const SizedBox(height: 6),
+      Bouton(
+        tr('Il manque un billet ?'),
+        clair: true,
+        onTap: () => _retrouver(context),
+      ),
+    ],
+  ];
+
+  void _ouvrir(Achat a) => unawaited(
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        fullscreenDialog: true,
+        builder: (_) => pageAchat(a, service),
+      ),
+    ),
+  );
 
   /// Le titre, les réglages en face, et ce qui est prêt, toujours sur une ligne.
   Widget _entete([String? mots]) => Column(
@@ -464,19 +638,20 @@ class PageBillets extends StatelessWidget {
     ],
   );
 
-  Widget _souche(BuildContext context, Achat a) {
-    final e = a.evenement, n = a.commande.restantes;
+  Widget _souche(Achat a, _Onglet ou) {
+    final e = a.evenement,
+        n = switch (ou) {
+          _Onglet.venir => _prets(a),
+          _Onglet.envoyes => _partis(a),
+          _Onglet.passes => a.commande.restantes,
+        };
     return Appui(
       onTap: a.commande.payee || a.commande.enPlan || a.commande.annulee
-          ? () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                fullscreenDialog: true,
-                builder: (_) => pageAchat(a, service),
-              ),
-            )
+          ? () => _ouvrir(a)
           : null,
       child: Opacity(
-        opacity: _passe(a) && a.commande.payee ? .55 : 1,
+        // Plus rien à montrer à l'entrée. Le billet de ce soir reste bien lisible.
+        opacity: _passe(a) || (ou == _Onglet.passes && !_encore(a)) ? .55 : 1,
         child: FormeBillet(
           gauche: Column(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -511,27 +686,22 @@ class PageBillets extends StatelessWidget {
                               ? tr(
                                   'Paiement arrivé trop tard : nous allons vous rembourser.',
                                 )
-                              : '${dateCourte(e.jour)} · ${heure(e.debut)}\n${e.lieu}',
+                              : '${dateCourte(e.jour)} · ${heure(e.debut)}',
                           maxLines: 3,
                           overflow: TextOverflow.ellipsis,
                           style: texte(12.5, couleur: C.doux),
                         ),
-                        for (final mot in [
-                          a.commande.provenance,
-                          a.commande.envois,
-                        ])
-                          if (mot != null)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 3),
-                              child: Text(
-                                mot,
-                                style: texte(
-                                  12.5,
-                                  gras: true,
-                                  couleur: C.accent,
-                                ),
-                              ),
+                        if (ou == _Onglet.envoyes
+                                ? a.commande.envois
+                                : a.commande.provenance
+                            case final mot?)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 3),
+                            child: Text(
+                              mot,
+                              style: texte(12.5, gras: true, couleur: C.accent),
                             ),
+                          ),
                       ],
                     ),
                   ),
@@ -593,13 +763,10 @@ class PageBillets extends StatelessWidget {
                   ]
                 : a.commande.annulee
                 ? [Text(tr('Annulé'), style: texte(12.5, gras: true))]
-                : a.commande.toutEntre
+                : ou == _Onglet.passes && a.commande.toutEntre
                 ? [
                     const Dessin(Icone.coche, taille: 26, trait: 3),
-                    Text(
-                      n == 0 ? tr('Envoyé') : tr('Entré'),
-                      style: texte(11.5, gras: true),
-                    ),
+                    Text(tr('Entré'), style: texte(11.5, gras: true)),
                   ]
                 : [
                     Text('$n', style: titre(24, couleur: C.accent)),
@@ -661,4 +828,338 @@ class PageBillets extends StatelessWidget {
       ),
     ],
   );
+}
+
+/// Les titres des onglets restent en haut quand la liste défile.
+class _EnHaut extends SliverPersistentHeaderDelegate {
+  const _EnHaut(this.titres);
+  final Widget titres;
+
+  @override
+  double get minExtent => 48;
+  @override
+  double get maxExtent => 48;
+
+  @override
+  Widget build(BuildContext context, double _, bool _) => ColoredBox(
+    color: C.fond,
+    child: Container(
+      height: maxExtent,
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: titres,
+    ),
+  );
+
+  @override
+  bool shouldRebuild(_EnHaut ancien) => true;
+}
+
+/// Des titres, et un trait rouge qui suit le doigt vers celui qu'on lit.
+class _TitresSoulignes extends StatelessWidget {
+  const _TitresSoulignes(
+    this.noms, {
+    required this.pages,
+    required this.choisir,
+  });
+  final List<String> noms;
+  final PageController pages;
+  final ValueChanged<int> choisir;
+
+  static const _ecart = 26.0;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: pages,
+    builder: (context, _) => _dessin(
+      context,
+      (pages.hasClients && pages.position.hasContentDimensions
+              ? pages.page ?? 0.0
+              : 0.0)
+          .clamp(0.0, noms.length - 1.0),
+    ),
+  );
+
+  Widget _dessin(BuildContext context, double page) {
+    final ici = page.round(), de = page.floor(), vers = page.ceil();
+    final largeurs = [
+      for (final nom in noms)
+        () {
+          final p = TextPainter(
+            text: TextSpan(text: nom, style: titre(19)),
+            textDirection: TextDirection.ltr,
+            textScaler: MediaQuery.textScalerOf(context),
+          )..layout();
+          final l = p.width.ceilToDouble() + 1;
+          p.dispose();
+          return l;
+        }(),
+    ];
+    double debut(int i) => largeurs.take(i).fold(0, (x, l) => x + l + _ecart);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: C.trait, width: 1.5)),
+      ),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.bottomLeft,
+        child: SizedBox(
+          width: debut(noms.length),
+          height: 48,
+          child: Stack(
+            children: [
+              for (final (i, nom) in noms.indexed)
+                Positioned(
+                  left: debut(i) - (i == 0 ? 0 : _ecart / 2),
+                  width: largeurs[i] + (i == 0 ? _ecart / 2 : _ecart),
+                  top: 0,
+                  bottom: 4,
+                  child: Appui(
+                    choisi: i == ici,
+                    onTap: () => choisir(i),
+                    child: Container(
+                      color: Colors.transparent,
+                      padding: EdgeInsets.only(left: i == 0 ? 0 : _ecart / 2),
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        nom,
+                        maxLines: 1,
+                        softWrap: false,
+                        style: titre(19, couleur: i == ici ? C.vin : C.doux),
+                      ),
+                    ),
+                  ),
+                ),
+              Positioned(
+                left: lerpDouble(debut(de), debut(vers), page - de),
+                width: lerpDouble(largeurs[de], largeurs[vers], page - de),
+                bottom: 0,
+                height: 4,
+                child: const DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: C.rouge,
+                    borderRadius: BorderRadius.all(Radius.circular(4)),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// La prochaine sortie, en grand : l'affiche entière, dans combien de jours, par où entrer.
+class _ProchaineSortie extends StatefulWidget {
+  const _ProchaineSortie(this.achat, {required this.ouvrir});
+  final Achat achat;
+  final VoidCallback ouvrir;
+
+  @override
+  State<_ProchaineSortie> createState() => _ProchaineSortieState();
+}
+
+class _ProchaineSortieState extends State<_ProchaineSortie> {
+  final _souche = GlobalKey();
+
+  /// Les encoches sont à la jonction de l'affiche et de la souche.
+  late final _forme = BordEncoches(
+    rayon: 26,
+    bas: () =>
+        (_souche.currentContext?.findRenderObject() as RenderBox?)
+            ?.size
+            .height ??
+        0,
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final achat = widget.achat,
+        e = achat.evenement,
+        n = _prets(achat),
+        j = _jours(achat);
+    final portes = {
+      for (final s in achat.commande.sieges)
+        if (s.entree == null && s.envoye == null) s.porte,
+    };
+    return Appui(
+      creux: .98,
+      onTap: widget.ouvrir,
+      child: DecoratedBox(
+        decoration: ShapeDecoration(
+          shape: _forme,
+          shadows: const [
+            BoxShadow(
+              color: Color(0x332A060C),
+              blurRadius: 30,
+              offset: Offset(0, 14),
+            ),
+          ],
+        ),
+        child: ClipPath(
+          clipper: ShapeBorderClipper(shape: _forme),
+          child: Column(
+            children: [
+              AvecTeintes(e, builder: (_, t) => _affiche(context, e, t, j)),
+              Container(
+                key: _souche,
+                color: C.poudre,
+                padding: const EdgeInsets.fromLTRB(20, 18, 16, 16),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            n > 1
+                                ? tr('{0} places', [n])
+                                : tr('{0} place', [n]),
+                            style: titre(21, hauteur: 1.15),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            (portes.length == 1 ? portes.first : null) ??
+                                e.lieu,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: texte(13.5, couleur: C.doux),
+                          ),
+                          if (achat.commande.provenance case final mot?)
+                            Text(
+                              mot,
+                              style: texte(12.5, gras: true, couleur: C.accent),
+                            ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    // Toute la carte s'ouvre : ceci dit seulement quoi faire.
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: MediaQuery.sizeOf(context).width * .42,
+                      ),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 13,
+                        ),
+                        decoration: BoxDecoration(
+                          color: C.rouge,
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            n > 1
+                                ? tr('Voir mes billets')
+                                : tr('Voir mon billet'),
+                            style: titre(15, couleur: Colors.white),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _affiche(BuildContext context, Evenement e, Teintes t, int j) {
+    final l = min(142 * e.format, MediaQuery.sizeOf(context).width * .36);
+    return Container(
+      constraints: const BoxConstraints(minHeight: 176),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [t.fond, Color.lerp(t.fond, C.nuit, .75)!],
+        ),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: l,
+            height: l / e.format,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x77000000),
+                  blurRadius: 18,
+                  offset: Offset(0, 8),
+                ),
+              ],
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Image(
+                image: ResizeImage(imageAffiche(e), width: 500),
+                fit: BoxFit.cover,
+                excludeFromSemantics: true,
+                // Sans réseau, l'affiche d'un organisateur peut manquer.
+                errorBuilder: (_, _, _) => const ColoredBox(
+                  color: Color(0x33000000),
+                  child: Center(
+                    child: Dessin(
+                      Icone.billet,
+                      taille: 40,
+                      couleur: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 11,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: C.rouge,
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                  child: Text(
+                    j <= 0
+                        ? tr('Aujourd’hui')
+                        : j == 1
+                        ? tr('Demain')
+                        : tr('Dans {0} jours', [j]),
+                    style: texte(12.5, gras: true, couleur: Colors.white),
+                  ),
+                ),
+                const SizedBox(height: 9),
+                Text(
+                  e.nom,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: titre(24, couleur: Colors.white, hauteur: 1.1),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  '${dateCourte(e.jour)} · ${heure(e.debut)}\n${e.commune}',
+                  style: texte(
+                    13,
+                    couleur: const Color(0xDDFFFFFF),
+                    hauteur: 1.4,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

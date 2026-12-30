@@ -377,6 +377,86 @@ class _NavetteState extends State<Navette> with SingleTickerProviderStateMixin {
   );
 }
 
+/// Un rectangle arrondi où deux demi-cercles sont vraiment découpés : on voit le fond à travers.
+class BordEncoches extends OutlinedBorder {
+  const BordEncoches({
+    super.side,
+    required this.rayon,
+    this.pointille,
+    this.bas,
+  });
+  final double rayon;
+
+  /// Encoches en haut et en bas, à cette distance de la droite.
+  final double? pointille;
+
+  /// Encoches à gauche et à droite, à cette distance du bas. Lue au moment de dessiner.
+  final double Function()? bas;
+
+  static const _encoche = 11.0;
+
+  Path _trace(Rect r) {
+    final y = r.bottom - (bas?.call() ?? 0), x = r.right - (pointille ?? 0);
+    return Path.combine(
+      PathOperation.difference,
+      Path()..addRRect(RRect.fromRectAndRadius(r, Radius.circular(rayon))),
+      Path()
+        ..addOval(
+          Rect.fromCircle(
+            center: bas == null ? Offset(x, r.top) : Offset(r.left, y),
+            radius: _encoche,
+          ),
+        )
+        ..addOval(
+          Rect.fromCircle(
+            center: bas == null ? Offset(x, r.bottom) : Offset(r.right, y),
+            radius: _encoche,
+          ),
+        ),
+    );
+  }
+
+  @override
+  Path getOuterPath(Rect rect, {TextDirection? textDirection}) => _trace(rect);
+
+  @override
+  Path getInnerPath(Rect rect, {TextDirection? textDirection}) =>
+      _trace(rect.deflate(side.strokeInset));
+
+  @override
+  void paint(Canvas canvas, Rect rect, {TextDirection? textDirection}) {
+    if (side.style == BorderStyle.none) return;
+    canvas.drawPath(_trace(rect.deflate(side.width / 2)), side.toPaint());
+  }
+
+  @override
+  BordEncoches copyWith({BorderSide? side}) => BordEncoches(
+    side: side ?? this.side,
+    rayon: rayon,
+    pointille: pointille,
+    bas: bas,
+  );
+
+  @override
+  BordEncoches scale(double t) => BordEncoches(
+    side: side.scale(t),
+    rayon: rayon * t,
+    pointille: pointille,
+    bas: bas,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is BordEncoches &&
+      other.side == side &&
+      other.rayon == rayon &&
+      other.pointille == pointille &&
+      other.bas == bas;
+
+  @override
+  int get hashCode => Object.hash(side, rayon, pointille, bas);
+}
+
 /// La forme du billet : deux encoches, un pointillé et une souche à droite.
 class FormeBillet extends StatelessWidget {
   const FormeBillet({
@@ -389,84 +469,69 @@ class FormeBillet extends StatelessWidget {
   final Animation<double> dechire;
 
   @override
-  Widget build(BuildContext context) => Stack(
-    clipBehavior: Clip.none,
-    children: [
-      Container(
-        constraints: const BoxConstraints(minHeight: 104),
-        decoration: BoxDecoration(
-          color: C.poudre,
-          borderRadius: BorderRadius.circular(22),
-          border: Border.all(color: const Color(0x30E31837)),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x1F2A060C),
-              blurRadius: 26,
-              offset: Offset(0, 14),
-            ),
-          ],
-        ),
-        child: IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
-                  child: gauche,
-                ),
-              ),
-              AnimatedBuilder(
-                animation: dechire,
-                builder: (_, souche) {
-                  final d = douceur.transform(dechire.value);
-                  return Opacity(
-                    opacity: 1 - d,
-                    child: Transform.translate(
-                      offset: Offset(70 * d, 150 * d),
-                      child: Transform.rotate(
-                        angle: 24 * d * pi / 180,
-                        alignment: Alignment.centerLeft,
-                        child: souche,
-                      ),
-                    ),
-                  );
-                },
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const CustomPaint(
-                      painter: _Pointille(),
-                      child: SizedBox(width: 2.5),
-                    ),
-                    SizedBox(
-                      width: 92,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 6),
-                        child: droite,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
+  Widget build(BuildContext context) => Container(
+    constraints: const BoxConstraints(minHeight: 104),
+    decoration: ShapeDecoration(
+      color: C.poudre,
+      shape: const BordEncoches(
+        rayon: 22,
+        pointille: 94,
+        side: BorderSide(color: Color(0x30E31837)),
       ),
-      for (final haut in const [true, false])
-        Positioned(
-          right: 82,
-          top: haut ? -11 : null,
-          bottom: haut ? null : -11,
-          child: SizedBox(
-            width: 22,
-            height: 22,
-            child: DecoratedBox(
-              decoration: BoxDecoration(color: C.fond, shape: BoxShape.circle),
+      shadows: const [
+        BoxShadow(
+          color: Color(0x1F2A060C),
+          blurRadius: 26,
+          offset: Offset(0, 14),
+        ),
+      ],
+    ),
+    child: IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+              child: gauche,
             ),
           ),
-        ),
-    ],
+          AnimatedBuilder(
+            animation: dechire,
+            builder: (_, souche) {
+              final d = douceur.transform(dechire.value);
+              return Opacity(
+                opacity: 1 - d,
+                child: Transform.translate(
+                  offset: Offset(70 * d, 150 * d),
+                  child: Transform.rotate(
+                    angle: 24 * d * pi / 180,
+                    alignment: Alignment.centerLeft,
+                    child: souche,
+                  ),
+                ),
+              );
+            },
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const CustomPaint(
+                  painter: _Pointille(),
+                  child: SizedBox(width: 2.5),
+                ),
+                SizedBox(
+                  width: 92,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: droite,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    ),
   );
 }
 

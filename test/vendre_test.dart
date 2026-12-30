@@ -11,7 +11,9 @@ import 'package:mobile_tickets/evenement.dart';
 import 'package:mobile_tickets/fiche.dart';
 import 'package:mobile_tickets/main.dart';
 import 'package:mobile_tickets/paiement.dart';
+import 'package:mobile_tickets/scene.dart';
 import 'package:mobile_tickets/service.dart';
+import 'package:mobile_tickets/vue_salle.dart';
 import 'package:mobile_tickets/vendre.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -157,19 +159,18 @@ void main() {
   testWidgets('partager, itinéraire et agenda', (t) async {
     final s = service();
     await montrer(t, s, PageFiche(evenement(), service: s));
-    await toucher(t, 'WhatsApp');
-    expect(ouverts.last, startsWith('https://wa.me/?text='));
-    expect(
-      Uri.parse(ouverts.last).queryParameters['text'],
-      allOf(contains('Lagune Jazz'), endsWith('$site/evenement/lagune-jazz')),
-    );
-    await toucher(t, 'Itinéraire');
+    await toucher(t, 'Port-Bouët · Itinéraire');
     expect(
       Uri.parse(ouverts.last).queryParameters['destination'],
       endsWith('Port-Bouët, Côte d’Ivoire'),
     );
-    await toucher(t, 'Envoyer le lien');
+    await t.tap(find.bySemanticsLabel('Partager'));
+    await passe(t);
     expect(telephone.last.method, 'partager');
+    expect(
+      (telephone.last.arguments as Map)['texte'],
+      allOf(contains('Lagune Jazz'), endsWith('$site/evenement/lagune-jazz')),
+    );
     await toucher(t, 'Ajouter à mon agenda');
     expect(telephone.last.method, 'agenda');
     expect(
@@ -184,6 +185,40 @@ void main() {
     expect(find.text('Prévenez-moi'), findsNothing);
     await t.pumpWidget(const SizedBox());
   });
+
+  for (final (nom, taille, lettres) in [
+    ('téléphone courant', const Size(390, 844), 1.0),
+    ('petit téléphone, grands caractères', const Size(320, 568), 1.3),
+  ]) {
+    testWidgets('la fiche, $nom : affiche, prix et description', (t) async {
+      soiree['description'] = 'Une longue soirée au bord de l’eau. ' * 12;
+      final s = service();
+      await montrer(
+        t,
+        s,
+        PageFiche(evenement(), service: s),
+        taille: taille,
+        lettres: lettres,
+      );
+      // L'affiche s'ouvre en grand et se referme.
+      await t.tap(find.bySemanticsLabel(RegExp('Voir l’affiche de')));
+      await passe(t);
+      expect(find.byType(AfficheEnGrand), findsOneWidget);
+      await t.tap(find.bySemanticsLabel('Fermer'));
+      await passe(t);
+      expect(find.byType(AfficheEnGrand), findsNothing);
+      // Un prix touché passe dans la barre d'achat, et la salle se montre.
+      final prix = find.text('Catégorie 0');
+      expect(prix, findsOneWidget);
+      await toucher(t, 'Catégorie 0');
+      expect(prix, findsNWidgets(2));
+      expect(t.getRect(find.byType(VueSalle)).top, lessThan(taille.height));
+      await toucher(t, 'Lire la suite');
+      expect(find.text('Réduire'), findsOneWidget);
+      expect(t.takeException(), isNull);
+      await t.pumpWidget(const SizedBox());
+    });
+  }
 
   testWidgets('complet : prévenu sur ce téléphone', (t) async {
     soiree['stock'] = 'none';

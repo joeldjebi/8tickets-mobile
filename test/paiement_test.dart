@@ -66,6 +66,8 @@ class Site {
   Object? refusReserver, refusPayer;
   bool coupe = false, gratuit = false, emailExige = false;
   List<String> moyens = ['orange', 'card'];
+  bool noms = true;
+  String? logo;
   String statut = 'pending';
   bool echec = false;
   String? annule;
@@ -178,7 +180,11 @@ class Site {
           for (final m in moyens)
             {
               'code': m,
-              'name': m == 'card' ? 'Carte bancaire' : 'Orange Money',
+              'name':
+                  const {'card': 'Carte bancaire', 'wave': 'Wave CI'}[m] ??
+                  'Orange Money',
+              'showLabel': noms,
+              'logoFile': m == 'wave' ? logo : null,
               'provider': 'FineoPay',
               'test': false,
             },
@@ -1103,6 +1109,11 @@ void main() {
     final parti = Site()..renforce = true;
     parti.envois[Site.refs[0]] = {'to': 'k•••@essai.test', 'canTakeBack': true};
     await avecBillets(t, parti, [3]);
+    // La place gardée et la place envoyée sont chacune à un seul endroit.
+    expect(find.text('1 place'), findsOneWidget);
+    expect(find.textContaining('Envoyé à'), findsNothing);
+    await t.tap(find.text('Envoyés'));
+    await passe(t);
     expect(find.text('Envoyé à k•••@essai.test'), findsOneWidget);
     expect(find.textContaining('Reçu'), findsNothing);
     await t.pumpWidget(const SizedBox());
@@ -1119,21 +1130,64 @@ void main() {
     expect(lue({'received': false}).provenance, isNull);
   });
 
-  testWidgets('les sorties passées sont rangées dessous', (t) async {
+  testWidgets('les sorties passées ont leur onglet', (t) async {
     await avecBillets(t, Site(), [-9, 30, 3, -2]);
     double y(String mot) => t.getTopLeft(find.text(mot)).dy;
-    final ordre = [
-      for (final m in [
-        'Sortie 3',
-        'Sortie 30',
-        'Déjà passées',
-        'Sortie -2',
-        'Sortie -9',
-      ])
-        y(m),
-    ];
-    expect(ordre, [...ordre]..sort());
+    // La prochaine sortie est en grand, avant les autres.
+    expect(find.text('Dans 3 jours'), findsOneWidget);
+    expect(find.text('Voir mes billets'), findsOneWidget);
+    expect(y('Sortie 3'), lessThan(y('Sortie 30')));
+    expect(find.text('Sortie -2'), findsNothing);
+    expect(find.text('Envoyés'), findsNothing);
     expect(find.textContaining('4 places prêtes'), findsOneWidget);
+    await t.tap(find.text('Passés'));
+    await passe(t);
+    expect(find.text('Sortie 3'), findsNothing);
+    expect(y('Sortie -2'), lessThan(y('Sortie -9')));
+    // En revenant de l'agenda, on retrouve ses prochains billets.
+    await t.tap(find.text('Agenda'));
+    await passe(t);
+    await t.tap(find.text('Mes billets').last);
+    await passe(t);
+    expect(find.text('Dans 3 jours'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+    // Un seul billet : pas d'onglet.
+    SharedPreferences.setMockInitialValues({});
+    await avecBillets(t, Site(), [1]);
+    expect(find.text('Demain'), findsOneWidget);
+    expect(find.text('À venir'), findsNothing);
+  });
+
+  testWidgets('les onglets restent en haut, et on glisse de l’un à l’autre', (
+    t,
+  ) async {
+    await avecBillets(t, Site(), [
+      for (var i = 3; i < 13; i++) i,
+      for (var i = 2; i < 12; i++) -i,
+    ]);
+    double y(String mot) => t.getTopLeft(find.text(mot)).dy;
+    final avant = y('Passés');
+    await t.drag(find.text('Sortie 4'), const Offset(0, -900));
+    await passe(t);
+    expect(find.text('Sortie 3'), findsNothing);
+    final colle = y('Passés');
+    expect(colle, lessThan(avant));
+    expect(colle, inInclusiveRange(0, 40));
+    await t.drag(find.byType(PageView), const Offset(0, -300));
+    await passe(t);
+    expect(y('Passés'), colle);
+
+    // Vers la gauche : les sorties passées, depuis la première.
+    await t.fling(find.byType(PageView), const Offset(-300, 0), 1200);
+    await passe(t, 6);
+    expect(find.text('Sortie -2'), findsOneWidget);
+    expect(y('Sortie -2'), greaterThan(colle + 40));
+    // Et retour vers la droite.
+    await t.fling(find.byType(PageView), const Offset(300, 0), 1200);
+    await passe(t, 6);
+    expect(find.text('Sortie -2'), findsNothing);
+    expect(y('À venir'), colle);
+    expect(t.takeException(), isNull);
   });
 
   testWidgets('horaire changé par l’organisateur : le billet suit', (t) async {
@@ -1406,6 +1460,44 @@ void main() {
     });
     expect(m().libelle, isTrue);
     expect(m({'showLabel': false}).libelle, isFalse);
+  });
+
+  testWidgets('moyens de paiement : logo et nom, ou logos seuls', (t) async {
+    final site = Site()
+      ..moyens = ['orange', 'wave', 'mtn', 'moov', 'card']
+      ..logo = 'a1.webp';
+    await paiementSeul(t, site, (_) async => null);
+    await passe(t);
+    // Un nom changé par le super admin s'affiche tel quel, et la liste reste courte.
+    expect(find.text('Wave CI'), findsWidgets);
+    expect(
+      t.getRect(find.text('Carte bancaire')).bottom -
+          t.getRect(find.text('Wave CI').first).top,
+      lessThan(200),
+    );
+    expect(
+      find.byWidgetPredicate(
+        (w) =>
+            w is Image &&
+            w.image is NetworkImage &&
+            (w.image as NetworkImage).url.endsWith(
+              '/api/payments/logos/a1.webp',
+            ),
+      ),
+      findsOneWidget,
+    );
+    await t.pumpWidget(const SizedBox());
+
+    await paiementSeul(t, site..noms = false, (_) async => null);
+    await passe(t);
+    expect(find.text('Carte bancaire'), findsNothing);
+    // Le nom reste lu à voix haute, et le logo se touche.
+    final wave = find.bySemanticsLabel('Wave CI');
+    expect(wave, findsOneWidget);
+    await t.tap(wave);
+    await passe(t);
+    expect(t.widgetList(find.text('Wave CI')), isNotEmpty);
+    expect(t.takeException(), isNull);
   });
 
   test('les noms de places du billet', () {
