@@ -14,6 +14,7 @@ class Siege {
       porte = j['entrance'] as String?,
       envoye = Envoi.lire(j['sent']),
       revente = Revente.lire(j['resale']),
+      assurance = Assurance.lire(j['insurance']),
       entree = DateTime.tryParse(j['usedAt'] as String? ?? '')?.toUtc();
   final String id, categorie;
   final int prix;
@@ -33,6 +34,12 @@ class Siege {
 
   /// Remise en vente : possible, en cours ou faite. Vide quand elle ne l'est pas.
   final Revente? revente;
+
+  /// Assurée par celui qui l'a payée. Vide quand elle ne l'est pas.
+  final Assurance? assurance;
+
+  /// Une demande de remboursement attend sa réponse.
+  bool get enDemande => assurance?.etat == EtatAssurance.demandee;
 
   /// Heure du scan à la porte.
   final DateTime? entree;
@@ -133,6 +140,97 @@ class Revente {
   static Revente? lire(Object? j) {
     final etat = j is Map ? _etats[j['state']] : null;
     return etat == null ? null : Revente._(j as Map, etat);
+  }
+}
+
+/// Un cas remboursé, et le justificatif demandé.
+class Cas {
+  Cas.lire(Map j)
+    : code = j['code'] as String,
+      nom = trSite(j['label'] as String),
+      preuve = trSite(j['proof'] as String);
+  final String code, nom, preuve;
+
+  /// Le même cas, dit par le client.
+  String get dit => switch (code) {
+    'maladie' => tr('Je suis malade ou blessé'),
+    'accident' => tr('J’ai eu un accident'),
+    'deces' => tr('J’ai perdu un proche'),
+    'vol' => tr('Mon vol est annulé'),
+    _ => nom,
+  };
+  static List<Cas> liste(Object? l) => [
+    for (final c in l as List? ?? const []) Cas.lire(c as Map),
+  ];
+}
+
+/// L'assurance proposée avant de payer.
+class Couverture {
+  Couverture.lire(Map j)
+    : oui = j['on'] == true,
+      assureur = j['insurer'] as String,
+      prime = (j['premiumXof'] as num).toInt(),
+      montant = (j['coverXof'] as num).toInt(),
+      places = (j['seats'] as num).toInt(),
+      cas = Cas.liste(j['cases']),
+      fin = DateTime.parse(j['lastAt'] as String).toUtc();
+
+  /// Le client l'a choisie.
+  final bool oui;
+  final String assureur;
+
+  /// Ce qu'elle coûte, et ce qu'elle rend.
+  final int prime, montant;
+  final int places;
+  final List<Cas> cas;
+
+  /// Dernier moment pour demander un remboursement.
+  final DateTime fin;
+}
+
+enum EtatAssurance { assuree, demandee, acceptee }
+
+/// L'assurance d'une place payée.
+class Assurance {
+  Assurance._(Map j, this.etat)
+    : ref = j['ref'] as String,
+      montant = (j['amountXof'] as num).toInt(),
+      prime = (j['premiumXof'] as num).toInt(),
+      cas = Cas.liste(j['cases']),
+      fin = DateTime.parse(j['lastAt'] as String).toUtc(),
+      _ouverte = j['canAsk'] == true,
+      depuis = DateTime.tryParse(j['at'] as String? ?? '')?.toUtc(),
+      reponse = DateTime.tryParse(j['dueAt'] as String? ?? '')?.toUtc(),
+      motif = j['reason'] as String?,
+      rendu = j['refundedAt'] != null;
+  final String ref;
+  final EtatAssurance etat;
+
+  /// Ce que le client récupère ; ce que l'assurance a coûté.
+  final int montant, prime;
+  final List<Cas> cas;
+  final DateTime fin;
+  final bool _ouverte;
+
+  /// Dernier changement, et dernier moment pour la réponse.
+  final DateTime? depuis, reponse;
+
+  /// Pourquoi la demande précédente a été refusée.
+  final String? motif;
+
+  /// L'argent est parti.
+  final bool rendu;
+
+  bool get demandable => _ouverte && fin.isAfter(DateTime.now());
+
+  static const _etats = {
+    'insured': EtatAssurance.assuree,
+    'sent': EtatAssurance.demandee,
+    'accepted': EtatAssurance.acceptee,
+  };
+  static Assurance? lire(Object? j) {
+    final etat = j is Map ? _etats[j['state']] : null;
+    return etat == null ? null : Assurance._(j as Map, etat);
   }
 }
 
@@ -286,6 +384,9 @@ class Commande {
       remise = (json['discountXof'] as num?)?.toInt() ?? 0,
       aDesCodes = json['promos'] == true,
       emailExige = json['emailRequired'] == true,
+      couverture = json['insurance'] == null
+          ? null
+          : Couverture.lire(json['insurance'] as Map),
       offre = json['offer'] == null
           ? null
           : Conditions.lire(json['offer'] as Map<String, dynamic>),
@@ -339,6 +440,9 @@ class Commande {
 
   /// Le super admin demande l'e-mail pour cet achat.
   final bool emailExige;
+
+  /// L'assurance proposée, ou déjà choisie.
+  final Couverture? couverture;
 
   /// Le paiement en plusieurs fois est proposé, à ces conditions.
   final Conditions? offre;
@@ -399,7 +503,9 @@ class Commande {
   String? get envois {
     final l = [
       for (final s in sieges)
-        if (s.revente?.etat != EtatRevente.vendue) ?s.envoye,
+        if (s.revente?.etat != EtatRevente.vendue &&
+            s.assurance?.etat != EtatAssurance.acceptee)
+          ?s.envoye,
     ];
     if (l.isEmpty) return null;
     final a = {for (final e in l) e.a};
@@ -411,7 +517,10 @@ class Commande {
   }
 
   /// Les places revendues, et ce que le client récupère.
-  List<Revente> get revendues => [for (final s in sieges) ?s.revente];
+  List<Revente> get revendues => [
+    for (final s in sieges)
+      if (s.revente?.etat == EtatRevente.vendue) s.revente!,
+  ];
   String? get revendu {
     final l = revendues;
     if (l.isEmpty) return null;
@@ -419,6 +528,26 @@ class Commande {
         ? tr('{0} billets revendus', [l.length])
         : tr('Billet revendu');
   }
+
+  /// Les places que l'assurance rembourse.
+  List<Assurance> get rembourses => [
+    for (final s in sieges)
+      if (s.assurance?.etat == EtatAssurance.acceptee) s.assurance!,
+  ];
+  String? get rembourse {
+    final n = rembourses.length;
+    return n == 0
+        ? null
+        : n > 1
+        ? tr('{0} billets remboursés', [n])
+        : tr('Billet remboursé');
+  }
+
+  /// Une demande attend sa réponse, ou l'argent n'est pas encore parti.
+  bool get suivie =>
+      reventeSuivie ||
+      sieges.any((s) => s.enDemande) ||
+      rembourses.any((a) => !a.rendu);
 
   /// Une revente est en route, ou l'argent n'est pas encore parti.
   bool get reventeSuivie => sieges.any(
@@ -442,6 +571,7 @@ class Commande {
             if (renforce || (l[i] as Map).containsKey('sent'))
               'sent': (l[i] as Map)['sent'],
             'resale': (l[i] as Map)['resale'],
+            'insurance': (l[i] as Map)['insurance'],
             // L'organisateur peut changer les portes après l'achat.
             if ((l[i] as Map).containsKey('entrance'))
               'entrance': (l[i] as Map)['entrance'],

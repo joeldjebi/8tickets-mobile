@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'assurance.dart';
 import 'avis.dart';
 import 'cle.dart';
 import 'commande.dart';
@@ -244,6 +245,34 @@ class Portefeuille extends ChangeNotifier {
     return _retenir(e, c, await _service.etat(c.jeton));
   }
 
+  /// Demande le remboursement d'un billet assuré, puis relit l'état des billets.
+  Future<Commande?> demanderRemboursement(
+    Evenement e,
+    Commande c,
+    Siege s, {
+    required String cas,
+    required Piece piece,
+    required String nom,
+    required String note,
+  }) async {
+    final cle = c.renforce ? await Cle.laCle() : null;
+    await _service.demanderRemboursement(
+      c.jeton,
+      cle,
+      s.assurance!.ref,
+      cas: cas,
+      piece: piece,
+      nom: nom,
+      note: note,
+    );
+    return _retenir(e, c, await _service.etat(c.jeton));
+  }
+
+  Future<Commande?> annulerDemande(Evenement e, Commande c, Siege s) async {
+    await _service.annulerDemande(c.jeton, s.assurance!.ref);
+    return _retenir(e, c, await _service.etat(c.jeton));
+  }
+
   // ---------- Messages du site ----------
   static const _clePush = 'push';
   Future<void> _file = Future.value();
@@ -300,7 +329,7 @@ class Portefeuille extends ChangeNotifier {
   bool _attendu(Achat a) {
     if (a.commande.aRembourser) return !a.commande.rendu;
     // Un versement, le stock ou la date limite ont pu bouger.
-    if (a.commande.enPlan || a.commande.payee && a.commande.reventeSuivie) {
+    if (a.commande.enPlan || a.commande.payee && a.commande.suivie) {
       return true;
     }
     return a.commande.payee &&
@@ -310,7 +339,7 @@ class Portefeuille extends ChangeNotifier {
 
   /// Ce que le site dit maintenant de cette commande ; vide, rien de neuf.
   Future<Commande?> _nouvelle(Achat a) async {
-    if (a.commande.payee && a.commande.reventeSuivie) {
+    if (a.commande.payee && a.commande.suivie) {
       try {
         final c = a.commande.avecEtat(await _service.etat(a.commande.jeton));
         return jsonEncode(c.json) == jsonEncode(a.commande.json) ? null : c;

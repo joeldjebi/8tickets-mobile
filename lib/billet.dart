@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'assurance.dart';
 import 'avis.dart';
 import 'briques.dart';
 import 'cle.dart';
@@ -200,7 +201,7 @@ class _PageBilletState extends State<PageBillet>
     final etat = WidgetsBinding.instance.lifecycleState;
     if (_demande ||
         _c.annulee ||
-        (_c.toutEntre && !_c.reventeSuivie) ||
+        (_c.toutEntre && !_c.suivie) ||
         (etat != null && etat != AppLifecycleState.resumed)) {
       return;
     }
@@ -625,6 +626,20 @@ class _PageBilletState extends State<PageBillet>
 
   /// À la place du QR code fixe : le QR tournant, ou ce qu'il manque pour le voir.
   Widget _renforce(int i, Siege s) {
+    if (s.assurance case final a? when a.etat == EtatAssurance.acceptee) {
+      return _etat(
+        tr('Demande acceptée'),
+        a.rendu
+            ? tr('Nous vous avons remboursé {0} sur le numéro qui a payé.', [
+                francs(a.montant),
+              ])
+            : tr(
+                'Vous récupérez {0} sur le numéro qui a payé. Un e-mail vous préviendra quand l’argent est parti.',
+                [francs(a.montant)],
+              ),
+        icone: Icone.coche,
+      );
+    }
     if (s.revente case final r? when r.etat == EtatRevente.vendue) {
       return _etat(
         tr('Billet revendu'),
@@ -904,7 +919,7 @@ class _PageBilletState extends State<PageBillet>
     );
   }
 
-  /// Donner ou revendre ce billet, tant qu'il est à lui.
+  /// Se faire rembourser, donner ou revendre ce billet, tant qu'il est à lui.
   Widget _gestes(Siege s) {
     final mien = !_c.renforce || _ici, r = s.revente;
     Future<void> suivre(Future<Commande?> quoi) async {
@@ -923,12 +938,24 @@ class _PageBilletState extends State<PageBillet>
     return Wrap(
       alignment: WrapAlignment.center,
       children: [
-        if (r != null && r.active)
+        if (s.enDemande)
+          lien(
+            tr('Demande envoyée : suivre'),
+            () => unawaited(suivre(suivreDemande(context, p, e, _c, s))),
+          )
+        else if (r != null && r.active)
           lien(
             tr('{0} : vous récupérez {1}', [r.mot, francs(r.rend)]),
             () => unawaited(suivre(suivreRevente(context, p, e, _c, s))),
           )
         else ...[
+          if (mien && (s.assurance?.demandable ?? false))
+            lien(
+              tr('Demander le remboursement'),
+              () => unawaited(
+                suivre(demanderRemboursement(context, p, e, _c, s)),
+              ),
+            ),
           if (_c.renforce && _ici)
             lien(
               r == null

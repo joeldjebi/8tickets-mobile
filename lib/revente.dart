@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'assurance.dart';
 import 'briques.dart';
 import 'commande.dart';
 import 'evenement.dart';
@@ -12,9 +13,10 @@ import 'portefeuille.dart';
 import 'service.dart';
 import 'theme.dart';
 
-String _limite(DateTime d) =>
+/// « samedi 27 février à 19 h 30 ».
+String jusquA(DateTime d) =>
     tr('{0} à {1}', [dateLongue(d).toLowerCase(), heure(d)]);
-String _place(Siege s) {
+String placeDe(Siege s) {
   final (bloc, place) = s.ou;
   return s.id.startsWith('Libre ')
       ? '${s.categorie}, ${place.toLowerCase()}'
@@ -39,12 +41,15 @@ Future<Commande?> revendre(
       place ??
       (possibles.length == 1
           ? possibles.first
-          : await _feuille<Siege>(context, _Laquelle(possibles)));
+          : await feuille<Siege>(
+              context,
+              Laquelle(tr('Quel billet revendre ?'), possibles),
+            ));
   if (s == null || !await p.verrou.confirmer() || !context.mounted) return null;
-  return _feuille<Commande>(context, _Demande(p, e, c, s));
+  return feuille<Commande>(context, _Demande(p, e, c, s));
 }
 
-Future<T?> _feuille<T>(BuildContext context, Widget contenu) =>
+Future<T?> feuille<T>(BuildContext context, Widget contenu) =>
     showModalBottomSheet<T>(
       context: context,
       isScrollControlled: true,
@@ -64,21 +69,22 @@ Future<T?> _feuille<T>(BuildContext context, Widget contenu) =>
       ),
     );
 
-class _Laquelle extends StatelessWidget {
-  const _Laquelle(this.sieges);
+class Laquelle extends StatelessWidget {
+  const Laquelle(this.question, this.sieges, {super.key});
+  final String question;
   final List<Siege> sieges;
 
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Text(tr('Quel billet revendre ?'), style: titre(26)),
+      Text(question, style: titre(26)),
       const SizedBox(height: 16),
       for (final s in sieges)
         Padding(
           padding: const EdgeInsets.only(bottom: 10),
           child: Bouton(
-            _place(s),
+            placeDe(s),
             clair: true,
             onTap: () => Navigator.of(context).pop(s),
           ),
@@ -150,7 +156,7 @@ class _DemandeState extends State<_Demande> {
         Text(tr('Revendre mon billet'), style: titre(26)),
         const SizedBox(height: 6),
         Text(
-          '${widget.evenement.nom} · ${_place(s)}',
+          '${widget.evenement.nom} · ${placeDe(s)}',
           style: texte(14, couleur: C.doux),
         ),
         if (r.motif case final m?) ...[
@@ -204,7 +210,7 @@ class _DemandeState extends State<_Demande> {
             nom: tr('Si elle ne part pas'),
             detail: tr(
               'Après le {0}, votre billet reste à vous et marche à l’entrée.',
-              [_limite(r.fin)],
+              [jusquA(r.fin)],
             ),
           ),
         ]),
@@ -355,7 +361,7 @@ class _SuiviReventeState extends State<SuiviRevente> {
       children: [
         Text(r.mot, style: titre(20)),
         const SizedBox(height: 3),
-        Text(_place(widget.siege), style: texte(13.5, couleur: C.doux)),
+        Text(placeDe(widget.siege), style: texte(13.5, couleur: C.doux)),
         const SizedBox(height: 14),
         Fil([
           (
@@ -375,7 +381,7 @@ class _SuiviReventeState extends State<SuiviRevente> {
             nom: r.etat == EtatRevente.enAchat
                 ? tr('Un acheteur est en train de payer')
                 : tr('Achetée : vous récupérez {0}', [francs(r.rend)]),
-            detail: tr('Fin des reventes : {0}', [_limite(r.fin)]),
+            detail: tr('Fin des reventes : {0}', [jusquA(r.fin)]),
           ),
         ]),
         Text(
@@ -413,7 +419,7 @@ Future<Commande?> suivreRevente(
   Evenement e,
   Commande c,
   Siege s,
-) => _feuille<Commande>(
+) => feuille<Commande>(
   context,
   Builder(
     builder: (context) =>
@@ -421,7 +427,7 @@ Future<Commande?> suivreRevente(
   ),
 );
 
-/// Sous la prochaine sortie : revendre, donner, ou suivre ce qui est en vente.
+/// Sous la prochaine sortie : être remboursé, revendre, donner, ou suivre une demande.
 class Empechement extends StatelessWidget {
   const Empechement(
     this.portefeuille,
@@ -440,9 +446,10 @@ class Empechement extends StatelessWidget {
   static bool utile(Commande c) => c.sieges.any(
     (s) =>
         s.envoye == null &&
-        s.revente != null &&
-        s.revente!.etat != EtatRevente.vendue,
+        (s.revente != null || _aRembourser(s) || s.enDemande),
   );
+
+  static bool _aRembourser(Siege s) => s.assurance?.demandable ?? false;
 
   Widget _cadre(Widget contenu) => Container(
     width: double.infinity,
@@ -457,56 +464,117 @@ class Empechement extends StatelessWidget {
   );
 
   @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      for (final s in commande.sieges)
-        if (s.revente?.active ?? false)
-          _cadre(
-            SuiviRevente(
-              portefeuille,
-              evenement,
-              commande,
-              s,
-              key: ValueKey(s.revente!.ref),
-            ),
-          ),
-      if (commande.sieges.any((s) => s.revente?.etat == EtatRevente.possible))
-        _cadre(
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(tr('Un empêchement ?'), style: titre(19)),
-              const SizedBox(height: 4),
-              Text(
-                envoyer == null
-                    ? tr('Revendez votre billet ici.')
-                    : tr('Revendez votre billet ici, ou envoyez-le à un ami.'),
-                style: texte(14, couleur: C.doux),
+  Widget build(BuildContext context) {
+    final assures = [...commande.sieges.where(_aRembourser)],
+        revend = commande.sieges.any(
+          (s) => s.revente?.etat == EtatRevente.possible,
+        );
+    return Column(
+      children: [
+        for (final s in commande.sieges)
+          if (s.enDemande)
+            _cadre(
+              SuiviDemande(
+                portefeuille,
+                evenement,
+                commande,
+                s,
+                key: ValueKey(s.assurance!.ref),
               ),
-              const SizedBox(height: 14),
-              Row(
-                spacing: 10,
-                children: [
-                  Expanded(
-                    child: Bouton(
-                      tr('Revendre'),
-                      clair: true,
-                      onTap: () => unawaited(
-                        revendre(context, portefeuille, evenement, commande),
+            )
+          else if (s.revente?.active ?? false)
+            _cadre(
+              SuiviRevente(
+                portefeuille,
+                evenement,
+                commande,
+                s,
+                key: ValueKey(s.revente!.ref),
+              ),
+            ),
+        if (assures.isNotEmpty || revend)
+          _cadre(
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(tr('Un empêchement ?'), style: titre(19)),
+                const SizedBox(height: 4),
+                Text(
+                  assures.isNotEmpty
+                      ? _promesse(assures)
+                      : envoyer == null
+                      ? tr('Revendez votre billet ici.')
+                      : tr(
+                          'Revendez votre billet ici, ou envoyez-le à un ami.',
+                        ),
+                  style: texte(14, couleur: C.doux),
+                ),
+                if (assures.isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  Bouton(
+                    tr('Demander le remboursement'),
+                    onTap: () => unawaited(
+                      demanderRemboursement(
+                        context,
+                        portefeuille,
+                        evenement,
+                        commande,
                       ),
                     ),
                   ),
-                  if (envoyer != null)
-                    Expanded(
-                      child: Bouton(tr('Envoyer'), clair: true, onTap: envoyer),
-                    ),
                 ],
-              ),
-            ],
+                if (revend || envoyer != null) ...[
+                  SizedBox(height: assures.isEmpty ? 14 : 10),
+                  Row(
+                    spacing: 10,
+                    children: [
+                      if (revend)
+                        Expanded(
+                          child: Bouton(
+                            tr('Revendre'),
+                            clair: true,
+                            onTap: () => unawaited(
+                              revendre(
+                                context,
+                                portefeuille,
+                                evenement,
+                                commande,
+                              ),
+                            ),
+                          ),
+                        ),
+                      if (envoyer != null)
+                        Expanded(
+                          child: Bouton(
+                            tr('Envoyer'),
+                            clair: true,
+                            onTap: envoyer,
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
           ),
-        ),
-    ],
-  );
+      ],
+    );
+  }
+
+  static String _promesse(List<Siege> l) {
+    final a = l.first.assurance!;
+    if (l.length > 1) {
+      return tr(
+        'Vos billets sont assurés. Si votre cas est couvert, vous récupérez leur prix.',
+      );
+    }
+    return a.motif == null
+        ? tr(
+            'Votre billet est assuré. Si votre cas est couvert, vous récupérez {0}.',
+            [francs(a.montant)],
+          )
+        : tr('Votre dernière demande n’a pas abouti : {0}', [a.motif]);
+  }
 }
 
 // ---------- Celui qui achète ----------
@@ -653,7 +721,7 @@ class _ReventesState extends State<Reventes> {
           clair: true,
           icone: Icone.fleche,
           onTap: () => unawaited(
-            _feuille<void>(
+            feuille<void>(
               context,
               Reventes(widget.evenement, service: widget.service),
             ),

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'billet.dart';
+import 'assurance.dart';
 import 'briques.dart';
 import 'commande.dart';
 import 'evenement.dart';
@@ -96,9 +97,9 @@ class _PagePaiementState extends State<PagePaiement>
   bool get _enTranches => _c.enPlan || (_plusieurs && _c.offre != null);
   int get _auMoins => _c.plan?.auMoins ?? _c.offre?.premier ?? 0;
   int get _auPlus => _c.plan?.reste ?? _c.total;
-  int get _aPayer => _enTranches
-      ? int.tryParse(_somme.text.replaceAll(RegExp(r'\D'), '')) ?? 0
-      : _c.total;
+  int get _versee =>
+      int.tryParse(_somme.text.replaceAll(RegExp(r'\D'), '')) ?? 0;
+  int get _aPayer => _enTranches ? _versee : _c.total;
   bool _verse(Commande c) => c.enPlan && c.plan!.verse > _avant;
 
   void _proposerSomme() {
@@ -256,6 +257,10 @@ class _PagePaiementState extends State<PagePaiement>
     setState(() {
       _c = c;
       _avis = null;
+      // Le premier versement suit le prix, sauf s'il convient encore.
+      if (_somme.text.isEmpty || _versee < _auMoins || _versee > _auPlus) {
+        _proposerSomme();
+      }
     });
     widget.service.portefeuille.enCours[widget.evenement.slug] = c;
     if (!_gratuit && _moyens == null) unawaited(_lireMoyens());
@@ -1038,6 +1043,14 @@ class _PagePaiementState extends State<PagePaiement>
             _c.frais,
           ),
           const SizedBox(height: 14),
+        ],
+        if (_c.couverture case final a?) ...[
+          CarteAssurance(_c, service: widget.service, fait: _nouveauPrix),
+          const SizedBox(height: 16),
+          if (a.oui) ...[
+            ligne(tr('Assurance'), a.prime),
+            const SizedBox(height: 14),
+          ],
         ],
         Divider(height: 1, color: C.trait),
         const SizedBox(height: 14),

@@ -7,9 +7,11 @@ import 'package:flutter/material.dart';
 
 import 'affichage.dart';
 import 'agenda.dart';
+import 'assurance.dart';
 import 'avis.dart';
 import 'billet.dart';
 import 'briques.dart';
+import 'commande.dart';
 import 'evenement.dart';
 import 'invitation.dart';
 import 'paiement.dart';
@@ -196,6 +198,9 @@ Widget pageAchat(Achat a, Service service) => a.commande.enPlan
         ],
         service: service,
       )
+    : a.commande.payee &&
+          a.commande.rembourses.length == a.commande.sieges.length
+    ? PageAcceptee(a.evenement, a.commande, portefeuille: service.portefeuille)
     : Protege(
         service.verrou,
         child: PageBillet(
@@ -215,6 +220,13 @@ bool _passe(Achat a) => a.evenement.debut.isBefore(
 int _prets(Achat a) => _encore(a)
     ? a.commande.sieges
           .where((s) => s.entree == null && s.envoye == null)
+          .length
+    : 0;
+
+/// Places prêtes dont le remboursement est demandé.
+int _demandes(Achat a) => _encore(a)
+    ? a.commande.sieges
+          .where((s) => s.enDemande && s.entree == null && s.envoye == null)
           .length
     : 0;
 
@@ -454,7 +466,9 @@ class _PageBilletsState extends State<PageBillets> {
 
   @override
   Widget build(BuildContext context) {
-    final l = portefeuille.billets, n = _aVenir(portefeuille);
+    final l = portefeuille.billets,
+        n = _aVenir(portefeuille),
+        demandes = l.fold(0, (n, a) => n + _demandes(a));
     if (l.isEmpty) return SafeArea(bottom: false, child: _vide(context));
     final aFinir = l.where(_aFinir).toList(),
         prets = l.where((a) => !_aFinir(a) && _prets(a) > 0).toList(),
@@ -496,6 +510,11 @@ class _PageBilletsState extends State<PageBillets> {
                       )
                       ? tr('Vous êtes entré. Bonne soirée !')
                       : tr('Aucune sortie à venir.'),
+                // Tout ce qui reste attend l'assurance.
+                _ when demandes == n =>
+                  n > 1
+                      ? tr('{0} demandes en cours', [n])
+                      : tr('1 demande en cours'),
                 1 => tr('1 place prête, même sans connexion'),
                 _ => tr('{0} places prêtes, même sans connexion', [n]),
               }),
@@ -609,13 +628,17 @@ class _PageBilletsState extends State<PageBillets> {
     ],
   ];
 
-  /// Envoyés, revendus, ou les deux.
-  static String _partisEn(List<Achat> l) =>
-      l.every((a) => a.commande.revendu == null)
-      ? tr('Envoyés')
-      : l.every((a) => a.commande.envois == null)
-      ? tr('Revendus')
-      : tr('Partis');
+  /// Envoyés, revendus, remboursés, ou plusieurs à la fois.
+  static String _partisEn(List<Achat> l) {
+    final sortes = {
+      for (final a in l) ...[
+        if (a.commande.envois != null) tr('Envoyés'),
+        if (a.commande.revendu != null) tr('Revendus'),
+        if (a.commande.rembourse != null) tr('Remboursés'),
+      ],
+    };
+    return sortes.length == 1 ? sortes.first : tr('Partis');
+  }
 
   void _ouvrir(Achat a) => unawaited(
     Navigator.of(context).push(
@@ -709,6 +732,7 @@ class _PageBilletsState extends State<PageBillets> {
                         ),
                         if (ou == _Onglet.envoyes
                                 ? [
+                                    ?a.commande.rembourse,
                                     ?a.commande.revendu,
                                     ?a.commande.envois,
                                   ].join('\n')
@@ -755,13 +779,18 @@ class _PageBilletsState extends State<PageBillets> {
                     FittedBox(
                       child: Text(
                         francs(
-                          a.commande.revendues.fold(0, (n, r) => n + r.rend),
+                          a.commande.revendues.fold(0, (n, r) => n + r.rend) +
+                              a.commande.rembourses.fold(
+                                0,
+                                (n, r) => n + r.montant,
+                              ),
                         ),
                         style: titre(19, couleur: C.accent),
                       ),
                     ),
                     Text(
-                      a.commande.revendues.every((r) => r.rendu)
+                      a.commande.revendues.every((r) => r.rendu) &&
+                              a.commande.rembourses.every((r) => r.rendu)
                           ? tr('remboursé')
                           : tr('à rembourser'),
                       style: texte(11, gras: true),
@@ -1070,31 +1099,50 @@ class _ProchaineSortieState extends State<_ProchaineSortie> {
                       ),
                     ),
                     const SizedBox(width: 12),
-                    // Toute la carte s'ouvre : ceci dit seulement quoi faire.
-                    ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxWidth: MediaQuery.sizeOf(context).width * .42,
-                      ),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 13,
+                    if (_demandes(achat) == n)
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(
+                            francs(
+                              achat.commande.sieges
+                                  .where((s) => s.enDemande)
+                                  .fold(0, (t, s) => t + s.assurance!.montant),
+                            ),
+                            style: titre(19, couleur: C.accent),
+                          ),
+                          Text(
+                            tr('si c’est accepté'),
+                            style: texte(12.5, couleur: C.doux),
+                          ),
+                        ],
+                      )
+                    else
+                      // Toute la carte s'ouvre : ceci dit seulement quoi faire.
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: MediaQuery.sizeOf(context).width * .42,
                         ),
-                        decoration: BoxDecoration(
-                          color: C.rouge,
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            n > 1
-                                ? tr('Voir mes billets')
-                                : tr('Voir mon billet'),
-                            style: titre(15, couleur: Colors.white),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 13,
+                          ),
+                          decoration: BoxDecoration(
+                            color: C.rouge,
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              n > 1
+                                  ? tr('Voir mes billets')
+                                  : tr('Voir mon billet'),
+                              style: titre(15, couleur: Colors.white),
+                            ),
                           ),
                         ),
                       ),
-                    ),
                   ],
                 ),
               ),
@@ -1104,6 +1152,22 @@ class _ProchaineSortieState extends State<_ProchaineSortie> {
       ),
     );
   }
+
+  Widget _pastille(String mot, {bool clair = false}) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+    decoration: BoxDecoration(
+      color: clair ? Colors.white : C.rouge,
+      borderRadius: BorderRadius.circular(99),
+    ),
+    child: Text(
+      mot,
+      style: texte(
+        12.5,
+        gras: true,
+        couleur: clair ? const Color(0xFF2A060C) : Colors.white,
+      ),
+    ),
+  );
 
   Widget _affiche(BuildContext context, Evenement e, Teintes t, int j) {
     final l = min(142 * e.format, MediaQuery.sizeOf(context).width * .36);
@@ -1157,23 +1221,26 @@ class _ProchaineSortieState extends State<_ProchaineSortie> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 11,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: C.rouge,
-                    borderRadius: BorderRadius.circular(99),
-                  ),
-                  child: Text(
-                    j <= 0
-                        ? tr('Aujourd’hui')
-                        : j == 1
-                        ? tr('Demain')
-                        : tr('Dans {0} jours', [j]),
-                    style: texte(12.5, gras: true, couleur: Colors.white),
-                  ),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    if (_demandes(widget.achat) > 0)
+                      _pastille(tr('Demande envoyée'), clair: true)
+                    else ...[
+                      _pastille(
+                        j <= 0
+                            ? tr('Aujourd’hui')
+                            : j == 1
+                            ? tr('Demain')
+                            : tr('Dans {0} jours', [j]),
+                      ),
+                      if (widget.achat.commande.sieges.any(
+                        (s) => s.assurance?.etat == EtatAssurance.assuree,
+                      ))
+                        _pastille(tr('Assuré'), clair: true),
+                    ],
+                  ],
                 ),
                 const SizedBox(height: 9),
                 Text(

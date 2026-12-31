@@ -709,4 +709,111 @@ const anglais = <String, String>{
   '{0} : vous récupérez {1}': '{0}: you get back {1}',
   'Revendus': 'Resold',
   'Partis': 'Sent / resold',
+  // Assurance
+  'Assurer mes {0} billets': 'Insure my {0} tickets',
+  'Assurer mon billet': 'Insure my ticket',
+  'Un empêchement ? Vous récupérez ': 'Can’t make it? You get back ',
+  '100 % du prix des billets': '100% of the ticket price',
+  '100 % du prix du billet': '100% of the ticket price',
+  ', soit {0}.': ', that is {0}.',
+  '{0}, avec un justificatif. Proposé par {1}.':
+      '{0}, with proof. Provided by {1}.',
+  'Voir ce qui est couvert': 'See what is covered',
+  'Ce qui est couvert': 'What is covered',
+  'Demandez avant le {0}.': 'Ask before {0}.',
+  'Les {0} d’assurance ne sont pas rendus.':
+      'The {0} insurance is not refunded.',
+  'Si vous envoyez ou revendez un billet, il n’est plus assuré.':
+      'If you send or resell a ticket, it is no longer insured.',
+  'Événement annulé : vous êtes remboursé même sans assurance.':
+      'Event cancelled: you are refunded even without insurance.',
+  'J’ai compris': 'Got it',
+  'Quel billet rembourser ?': 'Which ticket should be refunded?',
+  'Votre justificatif': 'Your proof',
+  'Prendre une photo': 'Take a photo',
+  'Choisir une photo': 'Choose a photo',
+  'Choisir un PDF': 'Choose a PDF',
+  'Ce fichier ne s’ouvre pas. Choisissez-en un autre.':
+      'This file cannot be opened. Choose another one.',
+  'L’app n’a pas accès à vos photos. Autorisez-la dans les réglages du téléphone, ou choisissez un PDF.':
+      'The app cannot access your photos. Allow it in your phone settings, or choose a PDF.',
+  'Ce fichier est trop lourd : 8 Mo au maximum.':
+      'This file is too large: 8 MB maximum.',
+  'Entrez votre nom et votre prénom.': 'Enter your full name.',
+  'Dites ce qui se passe.': 'Tell us what happened.',
+  'Ajoutez votre justificatif.': 'Add your proof.',
+  'Que se passe-t-il ?': 'What happened?',
+  'Une photo ou un PDF': 'A photo or a PDF',
+  'Seule l’assurance le voit': 'Only the insurer sees it',
+  'Ajouter': 'Add',
+  'Changer': 'Change',
+  'Votre nom et prénom': 'Your full name',
+  'Un détail à ajouter (facultatif)': 'Anything to add (optional)',
+  'Si c’est accepté': 'If accepted',
+  'si c’est accepté': 'if accepted',
+  'Votre billet s’arrêtera. Les {0} d’assurance ne sont pas rendus.':
+      'Your ticket will stop working. The {0} insurance is not refunded.',
+  'Envoi en cours…': 'Sending…',
+  'Envoyer ma demande': 'Send my request',
+  'Réponse de l’assurance': 'Insurer’s answer',
+  'Avant le {0}': 'Before {0}',
+  'Remboursement': 'Refund',
+  '{0} sur le numéro qui a payé': '{0} to the number that paid',
+  'En attendant la réponse, votre billet reste valable.':
+      'Until you get an answer, your ticket stays valid.',
+  'Annuler ma demande': 'Cancel my request',
+  'Votre demande': 'Your request',
+  'Demande acceptée': 'Request accepted',
+  'Nous vous avons remboursé {0} sur le numéro qui a payé.':
+      'We refunded you {0} to the number that paid.',
+  'Vous récupérez {0} sur le numéro qui a payé.':
+      'You get back {0} to the number that paid.',
+  'Vos billets ne marchent plus.': 'Your tickets no longer work.',
+  'Votre billet ne marche plus.': 'Your ticket no longer works.',
+  'Un e-mail vous préviendra quand l’argent est parti.':
+      'An email will tell you when the money has been sent.',
+  'Vos billets sont assurés. Si votre cas est couvert, vous récupérez leur prix.':
+      'Your tickets are insured. If your case is covered, you get their price back.',
+  'Votre billet est assuré. Si votre cas est couvert, vous récupérez {0}.':
+      'Your ticket is insured. If your case is covered, you get back {0}.',
+  'Demander le remboursement': 'Ask for a refund',
+  'Je suis malade ou blessé': 'I am ill or injured',
+  'J’ai eu un accident': 'I had an accident',
+  'J’ai perdu un proche': 'I lost a loved one',
+  'Mon vol est annulé': 'My flight is cancelled',
+  '{0} billets remboursés': '{0} tickets refunded',
+  'Billet remboursé': 'Ticket refunded',
+  'Assurance': 'Insurance',
+  'Vous récupérez {0} sur le numéro qui a payé. Un e-mail vous préviendra quand l’argent est parti.':
+      'You get back {0} to the number that paid. An email will tell you when the money has been sent.',
+  'Demande envoyée : suivre': 'Request sent: follow it',
+  '{0} demandes en cours': '{0} requests in progress',
+  '1 demande en cours': '1 request in progress',
+  'Remboursés': 'Refunded',
+  'Assuré': 'Insured',
+  'Maladie ou blessure': 'Illness or injury',
+  'Accident': 'Accident',
+  'Décès d’un proche': 'Death of a loved one',
+  'Vol annulé': 'Cancelled flight',
+  'Certificat médical': 'Medical certificate',
+  'Constat ou certificat': 'Report or certificate',
+  'Acte de décès': 'Death certificate',
+  'Attestation de la compagnie aérienne': 'Statement from the airline',
+  'L’assurance n’est pas proposée pour ces places.':
+      'Insurance is not available for these places.',
+  'Seule la personne qui a payé ce billet peut demander son remboursement.':
+      'Only the person who paid for this ticket can ask for its refund.',
+  'Ce billet n’est pas assuré.': 'This ticket is not insured.',
+  'Il est trop tard pour demander un remboursement pour cet événement.':
+      'It is too late to ask for a refund for this event.',
+  'Ce billet est en revente. Retirez-le de la vente pour demander un remboursement.':
+      'This ticket is on resale. Take it off sale to ask for a refund.',
+  'Ce cas n’est pas couvert par votre assurance.':
+      'This case is not covered by your insurance.',
+  'Vous avez déjà fait plusieurs demandes pour ce billet. Écrivez à 8Tickets.':
+      'You have already made several requests for this ticket. Contact 8Tickets.',
+  'Votre demande est déjà envoyée.': 'Your request has already been sent.',
+  'Aucune demande en cours.': 'No request in progress.',
+  'Envoyez une photo (JPG, PNG ou WebP) ou un PDF.':
+      'Send a photo (JPG, PNG or WebP) or a PDF.',
 };

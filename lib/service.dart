@@ -5,6 +5,7 @@ import 'package:flutter/painting.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'assurance.dart';
 import 'cle.dart';
 import 'commande.dart';
 import 'essai.dart';
@@ -207,6 +208,53 @@ class Service {
       : await _signee(jeton, 'resale', cle, 'revente', ref);
   Future<void> retirerRevente(String jeton, String ref) =>
       _post('orders/$jeton/resale/withdraw', {'ref': ref});
+
+  // ---------- Assurance ----------
+  /// Assure la commande, ou non. Rend la commande et son nouveau prix.
+  Future<Commande> assurer(String jeton, bool oui) async =>
+      _commande(await _post('orders/$jeton/insurance', {'on': oui}));
+
+  /// Envoie la demande et son justificatif. `cle` : le billet est lié à ce téléphone, qui signe.
+  Future<void> demanderRemboursement(
+    String jeton,
+    Cle? cle,
+    String ref, {
+    required String cas,
+    required Piece piece,
+    required String nom,
+    required String note,
+  }) async {
+    final r =
+        http.MultipartRequest(
+            'POST',
+            Uri.parse('$site/api/orders/$jeton/claims'),
+          )
+          ..headers['Origin'] = site
+          ..fields.addAll({'ref': ref, 'code': cas, 'name': nom})
+          ..files.add(
+            http.MultipartFile.fromBytes(
+              'proof',
+              piece.octets,
+              filename: piece.nom,
+            ),
+          );
+    if (note.isNotEmpty) r.fields['note'] = note;
+    if (cle != null) {
+      final t = Horloge.maintenant.millisecondsSinceEpoch ~/ 1000;
+      r.fields['at'] = '$t';
+      r.fields['signature'] = await cle.signer('8tickets/assurance/$ref/$t');
+    }
+    // Une photo peut mettre du temps à partir sur un petit réseau.
+    await _lireReponse(
+      _client
+          .send(r)
+          .then(http.Response.fromStream)
+          .timeout(const Duration(minutes: 2)),
+    );
+  }
+
+  Future<void> annulerDemande(String jeton, String ref) =>
+      _post('orders/$jeton/claims/cancel', {'ref': ref});
 
   /// Applique un code promo ; vide, le retire. Rend la commande et son nouveau prix.
   Future<Commande> promo(String jeton, String code) async =>
