@@ -9,20 +9,25 @@ DateTime jourDe(DateTime d) {
 
 /// Un raccourci sous le calendrier.
 class Filtre {
-  const Filtre(this.nom, this.garde, {this.coeur = false});
+  const Filtre(this.nom, this.garde, {this.coeur = false, this.nombre});
   final String nom;
   final bool Function(Evenement) garde;
   final bool coeur;
+
+  /// « En revente » : combien de billets sont à prendre.
+  final int? nombre;
 }
 
 String get favorisNom => tr('Mes favoris');
+String get reventeNom => tr('En revente');
 
 /// Seulement les filtres utiles : aucun ne mène à une page vide, ni à la liste entière.
 List<Filtre> filtres(
   List<Evenement> liste,
   bool Function(Evenement) favori,
-  DateTime maintenant,
-) {
+  DateTime maintenant, {
+  int? reventes,
+}) {
   final auj = jourDe(maintenant),
       dimanche = auj.add(Duration(days: DateTime.sunday - auj.weekday)),
       vendredi = dimanche.subtract(const Duration(days: 2));
@@ -33,6 +38,7 @@ List<Filtre> filtres(
       tr('Ce week-end'),
       (e) => !e.jour.isBefore(vendredi) && !e.jour.isAfter(dimanche),
     ),
+    if (reventes != null) Filtre(reventeNom, (_) => true, nombre: reventes),
     Filtre(
       tr('Ce mois-ci'),
       (e) => e.jour.year == auj.year && e.jour.month == auj.month,
@@ -41,7 +47,7 @@ List<Filtre> filtres(
     Filtre(tr('Gratuit'), (e) => e.prixMin == 0),
   ].where((f) {
     final n = liste.where(f.garde).length;
-    return n > 0 && (f.coeur || n < liste.length);
+    return n > 0 && (f.coeur || f.nombre != null || n < liste.length);
   }).toList();
 }
 

@@ -191,6 +191,12 @@ class Service {
       Offre.lire(o as Map<String, dynamic>),
   ];
 
+  /// Tout ce qui est en revente, tous événements confondus.
+  Future<List<Offre>> toutesReventes() async => [
+    for (final o in await _get('resales') as List)
+      Offre.lire(o as Map<String, dynamic>),
+  ];
+
   /// Garde cette place le temps de payer.
   Future<Commande> prendreRevente(
     String slug,

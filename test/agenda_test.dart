@@ -196,7 +196,7 @@ void main() {
     expect(t.getTopLeft(find.byType(Ruban)).dy, 0);
     await t.tap(find.text('Agenda'));
     await t.pumpAndSettle();
-    expect(t.getSize(find.byType(Ruban)).height, 92);
+    expect(t.getSize(find.byType(Ruban)).height, Ruban.plein);
   });
 
   testWidgets('la recherche ignore les accents', (t) async {

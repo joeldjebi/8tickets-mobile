@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:mobile_tickets/agenda.dart';
 import 'package:mobile_tickets/billet.dart';
 import 'package:mobile_tickets/cle.dart';
 import 'package:mobile_tickets/commande.dart';
@@ -27,7 +28,9 @@ class Site {
   int offres = 1;
   String etat = 'possible';
   String? motif, refus, rendu;
-  static const refs = ['00112233445566a1', '00112233445566a2'];
+  int places = 2;
+  bool toutes = false;
+  static final refs = [for (var i = 1; i < 7; i++) '00112233445566a$i'];
   static const cle = 'CLE-A';
 
   late final evenement = sortie(
@@ -41,7 +44,7 @@ class Site {
     evenement['startsAt']! as String,
   ).subtract(const Duration(hours: 3));
 
-  Map<String, Object?>? _revente(int i) => !ouverte || (i > 0)
+  Map<String, Object?>? _revente(int i) => !ouverte || (i > 0 && !toutes)
       ? null
       : {
           'ref': refs[i],
@@ -61,7 +64,7 @@ class Site {
     'now': DateTime.now().toUtc().toIso8601String(),
     'device': renforce ? nomDe(cle) : null,
     'tickets': [
-      for (var i = 0; i < 2; i++)
+      for (var i = 0; i < places; i++)
         {
           'usedAt': null,
           'ref': refs[i],
@@ -82,7 +85,7 @@ class Site {
     'secured': renforce,
     'device': renforce ? nomDe(cle) : null,
     'seats': [
-      for (var i = 0; i < 2; i++)
+      for (var i = 0; i < places; i++)
         {
           'id': 'Libre A/${i + 1}',
           'category': 'Carré or',
@@ -135,14 +138,15 @@ class Site {
       return dit([
         for (var i = 0; i < offres; i++)
           {
+            if (p.endsWith('/api/resales')) 'event': 'lagune-jazz',
             'id': 'REVENTE$i',
             'seat': 'C1-${i + 2}',
             'place': 'Bloc C, rang 1, siège ${i + 2}',
             'category': 'Carré or',
             'entrance': null,
-            'priceXof': 10000,
+            'priceXof': 10000 + 1000 * i,
             'feeXof': 1000,
-            'totalXof': 11000,
+            'totalXof': 11000 + 1000 * i,
           },
       ]);
     }
@@ -245,12 +249,19 @@ void main() {
     final corps = jsonDecode(site.vers('/resale').single.body) as Map;
     expect(corps['ref'], Site.refs[0]);
     expect(signes, contains('8tickets/revente/${Site.refs[0]}/${corps['at']}'));
-    expect(find.text('Revente demandée'), findsOneWidget);
+    expect(find.text('Demande envoyée'), findsOneWidget);
     expect(find.text('Un empêchement ?'), findsNothing);
     // Le billet reste prêt.
     expect(find.text('2 places prêtes, même sans connexion'), findsOneWidget);
     await photo(t, 'a3');
+    // La vente a son onglet ; on touche le billet pour la suivre ou l'arrêter.
+    await toucher(t, 'En revente');
+    expect(find.text('pour vous'), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+    await toucher(t, 'Demande envoyée');
+    expect(find.text('Revente demandée'), findsOneWidget);
     await toucher(t, 'Retirer de la vente');
+    expect(find.text('En revente'), findsNothing);
     expect(site.vers('/withdraw'), hasLength(1));
     expect(find.text('Un empêchement ?'), findsOneWidget);
   });
@@ -282,7 +293,7 @@ void main() {
   testWidgets('billet acheté : l’ancien s’arrête, l’argent se suit', (t) async {
     final site = Site()..etat = 'listed';
     final s = await lancer(t, site);
-    expect(find.text('En vente'), findsOneWidget);
+    expect(find.text('1 sur 2 en vente'), findsOneWidget);
     await toucher(t, 'Voir mes billets');
     expect(find.textContaining('En vente : vous récupérez'), findsOneWidget);
     await photo(t, 'a4');
@@ -295,16 +306,20 @@ void main() {
     await photo(t, 'a5');
     await t.tap(find.bySemanticsLabel('Fermer le billet'));
     await passe(t);
-    // La place qui reste est à venir, l'autre a son onglet.
+    // La place qui reste est à venir, l'autre se suit jusqu'à l'argent.
     expect(find.text('1 place prête, même sans connexion'), findsOneWidget);
-    await toucher(t, 'Revendus');
-    expect(find.text('Billet revendu'), findsOneWidget);
+    expect(find.text('Revendus'), findsNothing);
+    await toucher(t, 'En revente');
+    expect(find.text('Vendu'), findsOneWidget);
     expect(find.text('à rembourser'), findsOneWidget);
     await photo(t, 'a6');
     // L'argent est parti : la liste le sait sans rouvrir le billet.
     site.rendu = '2027-01-02T10:00:00Z';
     await s.portefeuille.reprendre();
     await passe(t);
+    expect(find.text('En revente'), findsNothing);
+    await toucher(t, 'Revendus');
+    expect(find.text('Billet revendu'), findsOneWidget);
     expect(find.text('remboursé'), findsOneWidget);
     expect(s.portefeuille.billets.single.commande.reventeSuivie, isFalse);
   });
@@ -367,6 +382,72 @@ void main() {
     await photo(t, 'b3');
   });
 
+  testWidgets('l’agenda : pastille, recherche, tri, puis achat', (t) async {
+    final site = Site()
+      ..complet = true
+      ..offres = 3;
+    await lancer(t, site, billets: false);
+    expect(find.textContaining('3 billets en revente\ndès'), findsOneWidget);
+    await toucher(t, 'En revente');
+    // Le calendrier laisse la place à la liste.
+    expect(find.byType(Ruban), findsNothing);
+    expect(find.text('Prendre cette place'), findsNWidgets(3));
+    double haut(String s) => t.getTopLeft(find.text(s)).dy;
+    const bas = '11\u00a0000\u00a0F', cher = '13\u00a0000\u00a0F';
+    expect(haut(bas), lessThan(haut(cher)));
+    await toucher(t, 'Moins cher d’abord');
+    await toucher(t, 'Plus cher d’abord');
+    expect(haut(bas), greaterThan(haut(cher)));
+    Future<void> cherche(String m, int n) async {
+      await t.enterText(find.byType(TextField), m);
+      await passe(t);
+      expect(find.text('Prendre cette place'), findsNWidgets(n));
+    }
+
+    await cherche('jazz bloc c', 3);
+    await cherche('bloc b', 0);
+    expect(find.text('Aucun billet trouvé'), findsOneWidget);
+    await cherche('siege 3', 1);
+    await cherche('', 3);
+    // Le dernier billet part sous nos yeux : on le dit, sans changer de page.
+    site.refus = 'Ce billet vient d’être pris.';
+    site.offres = 0;
+    await toucher(t, 'Prendre cette place');
+    expect(find.text('Ce billet vient d’être pris.'), findsOneWidget);
+    expect(find.text('Plus aucun billet en revente'), findsOneWidget);
+    site
+      ..refus = null
+      ..offres = 1;
+    await t.pump(const Duration(seconds: 21));
+    await passe(t);
+    await toucher(t, 'Prendre cette place');
+    expect(find.byType(PagePaiement), findsOneWidget);
+    t.state<NavigatorState>(find.byType(Navigator).first).pop();
+    await passe(t);
+    expect(find.text('Cette place est gardée pour vous.'), findsOneWidget);
+    site.offres = 0;
+    await toucher(t, 'Tout');
+    expect(find.byType(Ruban), findsOneWidget);
+  });
+
+  testWidgets('six billets en vente : la recherche apparaît', (t) async {
+    final site = Site()
+      ..offres = 0
+      ..etat = 'buying'
+      ..places = 6
+      ..toutes = true;
+    await lancer(t, site);
+    expect(find.text('Un acheteur paie'), findsOneWidget);
+    await toucher(t, 'En revente');
+    expect(find.text('pour vous', skipOffstage: false), findsWidgets);
+    await t.enterText(find.byType(TextField), 'opera');
+    await passe(t);
+    expect(find.text('Aucun billet trouvé'), findsOneWidget);
+    await t.enterText(find.byType(TextField), 'lagune');
+    await passe(t);
+    expect(find.text('pour vous'), findsWidgets);
+  });
+
   for (final (nom, taille, lettres) in const [
     ('petit écran', Size(320, 568), 1.0),
     ('grands caractères', Size(390, 844), 1.6),
@@ -376,7 +457,8 @@ void main() {
       final s = await lancer(t, site, taille: taille, lettres: lettres);
       await toucher(t, 'Revendre');
       await toucher(t, 'Demander la revente');
-      expect(find.text('Revente demandée'), findsOneWidget);
+      await toucher(t, 'En revente');
+      expect(find.text('Demande envoyée'), findsOneWidget);
       final e = Evenement.lire(jsonDecode(jsonEncode(site.evenement)));
       final nav = t.state<NavigatorState>(find.byType(Navigator).first);
       nav.push(

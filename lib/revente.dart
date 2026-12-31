@@ -427,7 +427,8 @@ Future<Commande?> suivreRevente(
   ),
 );
 
-/// Sous la prochaine sortie : être remboursé, revendre, donner, ou suivre une demande.
+/// Sous un billet : être remboursé, revendre, donner, ou suivre une demande.
+/// Les reventes en cours ont leur onglet.
 class Empechement extends StatelessWidget {
   const Empechement(
     this.portefeuille,
@@ -446,7 +447,9 @@ class Empechement extends StatelessWidget {
   static bool utile(Commande c) => c.sieges.any(
     (s) =>
         s.envoye == null &&
-        (s.revente != null || _aRembourser(s) || s.enDemande),
+        (s.revente?.etat == EtatRevente.possible ||
+            _aRembourser(s) ||
+            s.enDemande),
   );
 
   static bool _aRembourser(Siege s) => s.assurance?.demandable ?? false;
@@ -480,16 +483,6 @@ class Empechement extends StatelessWidget {
                 commande,
                 s,
                 key: ValueKey(s.assurance!.ref),
-              ),
-            )
-          else if (s.revente?.active ?? false)
-            _cadre(
-              SuiviRevente(
-                portefeuille,
-                evenement,
-                commande,
-                s,
-                key: ValueKey(s.revente!.ref),
               ),
             ),
         if (assures.isNotEmpty || revend)
@@ -582,6 +575,7 @@ class Empechement extends StatelessWidget {
 class Offre {
   Offre.lire(Map<String, dynamic> j)
     : id = j['id'] as String,
+      evenement = j['event'] as String?,
       siege = Siege.lire({
         'id': j['seat'],
         'category': j['category'],
@@ -591,8 +585,87 @@ class Offre {
       frais = (j['feeXof'] as num).toInt(),
       total = (j['totalXof'] as num).toInt();
   final String id;
+
+  /// Son événement, dans la liste de tout le site.
+  final String? evenement;
   final Siege siege;
   final int prix, frais, total;
+}
+
+String nombreDeBillets(int n) =>
+    n > 1 ? tr('{0} billets', [n]) : tr('1 billet');
+
+/// Prendre une place en revente, puis la payer.
+mixin AchatRevente<T extends StatefulWidget> on State<T> {
+  Service get service;
+
+  /// Relit les billets encore à prendre.
+  Future<void> relire();
+
+  bool occupe = false;
+  String erreur = '';
+
+  Map<String, Commande> get _enCours => service.portefeuille.enCours;
+
+  /// La place déjà réservée par cet acheteur, s'il est revenu en arrière.
+  Commande? gardee(Evenement e) {
+    final c = _enCours[e.slug];
+    return c != null && c.revente && c.tenue ? c : null;
+  }
+
+  Future<void> prendre(Evenement e, Offre o) async {
+    if (occupe) return;
+    setState(() {
+      occupe = true;
+      erreur = '';
+    });
+    var souci = '';
+    Commande? c;
+    try {
+      c = await service.prendreRevente(
+        e.slug,
+        o.id,
+        remplace: _enCours[e.slug]?.jeton,
+      );
+      _enCours[e.slug] = c;
+    } on Refus catch (r) {
+      souci = r.message;
+    } catch (_) {
+      souci = tr('Pas de connexion. Réessayez dans un instant.');
+    }
+    if (!mounted) return;
+    setState(() {
+      occupe = false;
+      erreur = souci;
+    });
+    if (c != null) return payer(e, c);
+    HapticFeedback.heavyImpact();
+    await relire();
+  }
+
+  Future<void> payer(Evenement e, Commande c) async {
+    final fini = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => PagePaiement(
+          e,
+          commande: c,
+          places: [_etiquette(c.sieges.first)],
+          service: service,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    setState(
+      () => erreur = fini ?? false
+          ? tr('Le temps est écoulé : la place n’est plus gardée.')
+          : '',
+    );
+    await relire();
+  }
+
+  static String _etiquette(Siege s) => s.id.startsWith('Libre ')
+      ? '1 × ${s.categorie}'
+      : s.id.replaceAll('-', '·').replaceAll('/', ' ');
 }
 
 /// Les billets en revente d'un événement. Rien ne s'affiche s'il n'y en a pas.
@@ -612,27 +685,21 @@ class Reventes extends StatefulWidget {
   State<Reventes> createState() => _ReventesState();
 }
 
-class _ReventesState extends State<Reventes> {
+class _ReventesState extends State<Reventes> with AchatRevente<Reventes> {
+  @override
+  Service get service => widget.service;
+
   static const _montrees = 3;
   List<Offre> _offres = [];
-  bool _tout = false, _occupe = false;
-  String _erreur = '';
+  bool _tout = false;
   Timer? _releve;
-
-  Map<String, Commande> get _enCours => widget.service.portefeuille.enCours;
-
-  /// La place déjà réservée par cet acheteur, s'il est revenu en arrière.
-  Commande? get _gardee {
-    final c = _enCours[widget.evenement.slug];
-    return c != null && c.revente && c.tenue ? c : null;
-  }
 
   @override
   void initState() {
     super.initState();
-    unawaited(_lire());
+    unawaited(relire());
     _releve = Timer.periodic(const Duration(seconds: 20), (_) {
-      if (ModalRoute.of(context)?.isCurrent ?? false) unawaited(_lire());
+      if (ModalRoute.of(context)?.isCurrent ?? false) unawaited(relire());
     });
   }
 
@@ -642,7 +709,8 @@ class _ReventesState extends State<Reventes> {
     super.dispose();
   }
 
-  Future<void> _lire() async {
+  @override
+  Future<void> relire() async {
     try {
       final l = await widget.service.reventes(widget.evenement.slug);
       if (mounted) setState(() => _offres = l);
@@ -651,71 +719,17 @@ class _ReventesState extends State<Reventes> {
     }
   }
 
-  Future<void> _prendre(Offre o) async {
-    if (_occupe) return;
-    setState(() {
-      _occupe = true;
-      _erreur = '';
-    });
-    var erreur = '';
-    Commande? c;
-    try {
-      c = await widget.service.prendreRevente(
-        widget.evenement.slug,
-        o.id,
-        remplace: _enCours[widget.evenement.slug]?.jeton,
-      );
-      _enCours[widget.evenement.slug] = c;
-    } on Refus catch (r) {
-      erreur = r.message;
-    } catch (_) {
-      erreur = tr('Pas de connexion. Réessayez dans un instant.');
-    }
-    if (!mounted) return;
-    setState(() {
-      _occupe = false;
-      _erreur = erreur;
-    });
-    if (c != null) return _payer(c);
-    HapticFeedback.heavyImpact();
-    await _lire();
-  }
-
-  Future<void> _payer(Commande c) async {
-    final fini = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
-        builder: (_) => PagePaiement(
-          widget.evenement,
-          commande: c,
-          places: [_etiquette(c.sieges.first)],
-          service: widget.service,
-        ),
-      ),
-    );
-    if (!mounted) return;
-    setState(
-      () => _erreur = fini ?? false
-          ? tr('Le temps est écoulé : la place n’est plus gardée.')
-          : '',
-    );
-    await _lire();
-  }
-
-  static String _etiquette(Siege s) => s.id.startsWith('Libre ')
-      ? '1 × ${s.categorie}'
-      : s.id.replaceAll('-', '·').replaceAll('/', ' ');
-
   @override
   Widget build(BuildContext context) {
-    final gardee = _gardee, n = _offres.length;
-    if (n == 0 && gardee == null && _erreur.isEmpty) return const SizedBox();
+    final prise = gardee(widget.evenement), n = _offres.length;
+    if (n == 0 && prise == null && erreur.isEmpty) return const SizedBox();
     if (widget.ligne) {
       if (n == 0) return const SizedBox();
       return Padding(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
         child: Bouton(
           tr('{0} en revente, dès {1}', [
-            _nombre(n),
+            nombreDeBillets(n),
             francs(_offres.first.total),
           ]),
           clair: true,
@@ -741,7 +755,7 @@ class _ReventesState extends State<Reventes> {
         children: [
           Text(
             n > 0
-                ? tr('{0} en revente', [_nombre(n)])
+                ? tr('{0} en revente', [nombreDeBillets(n)])
                 : tr('Billet en revente'),
             style: titre(21),
           ),
@@ -756,24 +770,24 @@ class _ReventesState extends State<Reventes> {
                   ),
             style: texte(13.5, couleur: C.doux),
           ),
-          if (_erreur.isNotEmpty)
+          if (erreur.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 10),
               child: Semantics(
                 liveRegion: true,
                 child: Text(
-                  _erreur,
+                  erreur,
                   style: texte(14, gras: true, couleur: C.accent),
                 ),
               ),
             ),
-          if (gardee != null)
+          if (prise != null)
             _carte(
-              gardee.sieges.first,
-              gardee.total,
+              prise.sieges.first,
+              prise.total,
               tr('Cette place est gardée pour vous.'),
               tr('Continuer'),
-              () => unawaited(_payer(gardee)),
+              () => unawaited(payer(widget.evenement, prise)),
             ),
           for (final o in _tout ? _offres : _offres.take(_montrees))
             _carte(
@@ -786,7 +800,7 @@ class _ReventesState extends State<Reventes> {
                     ])
                   : tr('Au prix de départ'),
               tr('Prendre cette place'),
-              _occupe ? null : () => unawaited(_prendre(o)),
+              occupe ? null : () => unawaited(prendre(widget.evenement, o)),
             ),
           if (!_tout && n > _montrees)
             Appui(
@@ -804,9 +818,6 @@ class _ReventesState extends State<Reventes> {
       ),
     );
   }
-
-  static String _nombre(int n) =>
-      n > 1 ? tr('{0} billets', [n]) : tr('1 billet');
 
   Widget _carte(
     Siege s,

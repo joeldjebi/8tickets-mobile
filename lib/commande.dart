@@ -130,6 +130,17 @@ class Revente {
     _ => tr('En vente'),
   };
 
+  /// L'étiquette posée sur le billet, avec un acheteur en train de payer.
+  String get court => switch (etat) {
+    EtatRevente.demandee => tr('Demande envoyée'),
+    EtatRevente.enAchat => tr('Un acheteur paie'),
+    EtatRevente.vendue => tr('Vendu'),
+    _ => tr('En vente'),
+  };
+
+  /// À suivre : en vente, ou vendue sans que l'argent soit parti.
+  bool get suivie => active || (etat == EtatRevente.vendue && !rendu);
+
   static const _etats = {
     'possible': EtatRevente.possible,
     'requested': EtatRevente.demandee,
@@ -516,10 +527,11 @@ class Commande {
         : tr('Envoyé à {0}', [a.first]);
   }
 
-  /// Les places revendues, et ce que le client récupère.
+  /// Les places revendues dont l'argent est parti : avant, elles sont « En revente ».
   List<Revente> get revendues => [
     for (final s in sieges)
-      if (s.revente?.etat == EtatRevente.vendue) s.revente!,
+      if (s.revente case final r? when r.etat == EtatRevente.vendue && r.rendu)
+        r,
   ];
   String? get revendu {
     final l = revendues;
@@ -550,11 +562,7 @@ class Commande {
       rembourses.any((a) => !a.rendu);
 
   /// Une revente est en route, ou l'argent n'est pas encore parti.
-  bool get reventeSuivie => sieges.any(
-    (s) =>
-        (s.revente?.active ?? false) ||
-        s.revente?.etat == EtatRevente.vendue && !s.revente!.rendu,
-  );
+  bool get reventeSuivie => sieges.any((s) => s.revente?.suivie ?? false);
 
   /// La même commande, avec ce que le site vient d'en dire : entrées, téléphone, envois.
   Commande avecEtat(Map<String, dynamic> etat) {

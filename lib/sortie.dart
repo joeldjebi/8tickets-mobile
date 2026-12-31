@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'briques.dart';
 import 'evenement.dart';
 import 'favoris.dart';
+import 'revente.dart';
 import 'scene.dart';
 import 'theme.dart';
 import 'langue.dart';
@@ -144,6 +145,7 @@ class CarteSortie extends StatelessWidget {
     super.key,
     required this.favoris,
     required this.ouvrir,
+    this.reventes,
     this.rang = 0,
     this.vol = true,
     this.date = false,
@@ -152,6 +154,9 @@ class CarteSortie extends StatelessWidget {
   final Favoris favoris;
   final VoidCallback ouvrir;
   final int rang;
+
+  /// Complète, mais des billets sont en revente : combien, et dès quel prix.
+  final (int, int)? reventes;
 
   /// L'affiche s'envole vers la fiche.
   final bool vol;
@@ -177,6 +182,7 @@ class CarteSortie extends StatelessWidget {
             tr('{0} à {1}', [dateLongue(e.jour), heure(e.debut)]),
             e.lieu,
             ?mots,
+            if (reventes case final r?) EnRevente.mots(r),
           ].join(', '),
           onTap: ouvrir,
           child: Container(
@@ -260,7 +266,9 @@ class CarteSortie extends StatelessWidget {
                             alignment: Alignment.centerLeft,
                             child: FittedBox(
                               fit: BoxFit.scaleDown,
-                              child: PrixDes(e),
+                              child: reventes == null
+                                  ? PrixDes(e)
+                                  : EnRevente(reventes!),
                             ),
                           ),
                         ],
@@ -285,10 +293,12 @@ class CarteUne extends StatelessWidget {
     super.key,
     required this.favoris,
     required this.ouvrir,
+    this.reventes,
   });
   final Evenement evenement;
   final Favoris favoris;
   final VoidCallback ouvrir;
+  final (int, int)? reventes;
 
   @override
   Widget build(BuildContext context) {
@@ -303,6 +313,7 @@ class CarteUne extends StatelessWidget {
             tr('{0} à {1}', [dateLongue(e.jour), heure(e.debut)]),
             e.lieu,
             ?mots,
+            if (reventes case final r?) EnRevente.mots(r),
           ].join(', '),
           onTap: ouvrir,
           child: AvecTeintes(
@@ -382,7 +393,10 @@ class CarteUne extends StatelessWidget {
                                 spacing: 12,
                                 runSpacing: 10,
                                 children: [
-                                  PrixDes(e, clair: true),
+                                  if (reventes == null)
+                                    PrixDes(e, clair: true)
+                                  else
+                                    EnRevente(reventes!),
                                   Container(
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 18,
@@ -464,6 +478,29 @@ class CarteUne extends StatelessWidget {
       ],
     );
   }
+}
+
+/// « 3 billets en revente, dès 11 000 F », sur une sortie complète.
+class EnRevente extends StatelessWidget {
+  const EnRevente(this.reventes, {super.key});
+  final (int, int) reventes;
+
+  static String mots((int, int) r) =>
+      tr('{0} en revente, dès {1}', [nombreDeBillets(r.$1), francs(r.$2)]);
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+    decoration: BoxDecoration(
+      color: C.poudre,
+      borderRadius: BorderRadius.circular(10),
+    ),
+    child: Text(
+      // Sur deux lignes : le nombre, puis le prix.
+      mots(reventes).replaceFirst(', ', '\n'),
+      style: texte(12, gras: true, couleur: C.accent, hauteur: 1.3),
+    ),
+  );
 }
 
 /// « dès 8 000 F » ou « Gratuit ».

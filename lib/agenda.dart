@@ -11,6 +11,8 @@ import 'favoris.dart';
 import 'fiche.dart';
 import 'filtres.dart';
 import 'recherche.dart';
+import 'revente.dart';
+import 'reventes.dart';
 import 'service.dart';
 import 'sortie.dart';
 import 'theme.dart';
@@ -37,6 +39,10 @@ class PageAgendaState extends State<PageAgenda> with WidgetsBindingObserver {
   /// Les sorties dans l'ordre de l'écran : la une, puis les autres par date.
   List<Evenement> _ordre = const [];
   List<Filtre> _filtres = const [];
+
+  /// Les billets à prendre, du moins cher au plus cher.
+  List<(Evenement, Offre)> _offres = const [];
+  bool get _enRevente => _filtre == reventeNom;
 
   /// Tiré à chaque lecture de l'agenda, pour que les sorties à la une passent à tour de rôle.
   double _hasard = 0;
@@ -88,6 +94,7 @@ class PageAgendaState extends State<PageAgenda> with WidgetsBindingObserver {
       _lu = DateTime.now();
       _trier();
       _rappelTouche();
+      unawaited(_lireReventes());
       if (premiere) {
         await Future<void>.delayed(const Duration(milliseconds: 700));
         _centrer();
@@ -97,20 +104,54 @@ class PageAgendaState extends State<PageAgenda> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _lireReventes() async {
+    try {
+      final l = await widget.service.toutesReventes();
+      final parSlug = {
+        for (final e in _agenda?.evenements ?? const <Evenement>[]) e.slug: e,
+      };
+      _offres = [
+        for (final o in l)
+          if (parSlug[o.evenement] case final e?) (e, o),
+      ];
+    } on Refus catch (_) {
+      // Un site plus ancien n'a pas cette liste.
+      _offres = const [];
+    } catch (_) {
+      // Sans réseau, on garde ce qu'on a lu : le site redira si une place est partie.
+      return;
+    }
+    _trier();
+  }
+
+  /// Combien de billets en revente pour cette sortie complète, et dès quel prix.
+  (int, int)? _reventesDe(Evenement e) {
+    if (e.stock != Stock.none) return null;
+    final l = _offres.where((o) => o.$1.slug == e.slug);
+    return l.isEmpty ? null : (l.length, l.first.$2.total);
+  }
+
   /// Refait la liste après un chargement, un filtre ou un cœur.
   void _trier() {
     if (!mounted) return;
     final tout = _agenda?.evenements ?? const <Evenement>[],
         avant = _evenement?.slug;
     setState(() {
-      _filtres = filtres(tout, _favoris.contient, DateTime.now());
+      _filtres = filtres(
+        tout,
+        _favoris.contient,
+        DateTime.now(),
+        // Ouverte, la liste reste là même quand le dernier billet vient de partir.
+        reventes: _offres.isEmpty && !_enRevente ? null : _offres.length,
+      );
       final f = _filtres.where((f) => f.nom == _filtre).firstOrNull;
       if (f == null) _filtre = null;
       _une = f == null ? aLaUne(tout, _hasard) : null;
       _ordre = [
         ?_une,
-        for (final e in tout)
-          if (e != _une && (f == null || f.garde(e))) e,
+        if (!_enRevente)
+          for (final e in tout)
+            if (e != _une && (f == null || f.garde(e))) e,
       ];
       // En haut de la liste, on y reste, même si une autre sortie passe à la une.
       if (_choisi != 0) {
@@ -125,6 +166,10 @@ class PageAgendaState extends State<PageAgenda> with WidgetsBindingObserver {
     _choisi = 0;
     _ordre = const [];
     _trier();
+    if (_enRevente) {
+      if (_liste.hasClients) _liste.jumpTo(0);
+      unawaited(_lireReventes());
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) => _centrer());
   }
 
@@ -271,19 +316,24 @@ class PageAgendaState extends State<PageAgenda> with WidgetsBindingObserver {
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
               SliverToBoxAdapter(child: _tete(plein)),
-              // Seul le ruban reste en haut, plus fin.
-              SliverPersistentHeader(
-                pinned: true,
-                delegate: _RubanColle(
-                  Ruban(
-                    controller: _ruban,
-                    evenements: _ordre,
-                    choisi: _evenement?.jour,
-                    toucher: _ordre.isEmpty ? null : _toucher,
+              // Seul le ruban reste en haut, plus fin. Les reventes n'en ont pas besoin.
+              if (!_enRevente)
+                SliverPersistentHeader(
+                  pinned: true,
+                  delegate: _RubanColle(
+                    Ruban(
+                      controller: _ruban,
+                      evenements: _ordre,
+                      choisi: _evenement?.jour,
+                      toucher: _ordre.isEmpty ? null : _toucher,
+                    ),
                   ),
                 ),
-              ),
-              if (_filtres.isNotEmpty) SliverToBoxAdapter(child: _pastilles()),
+              if (_filtres.isNotEmpty)
+                SliverToBoxAdapter(
+                  key: const ValueKey('pastilles'),
+                  child: _pastilles(),
+                ),
               if (_panne)
                 SliverFillRemaining(
                   hasScrollBody: false,
@@ -301,6 +351,24 @@ class PageAgendaState extends State<PageAgenda> with WidgetsBindingObserver {
                   child: _Message(
                     titre: tr('Rien de prévu pour l’instant'),
                     texte: tr('Les prochaines sorties arriveront ici.'),
+                  ),
+                )
+              else if (_enRevente)
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(
+                    20,
+                    10,
+                    20,
+                    MediaQuery.paddingOf(context).bottom + 24,
+                  ),
+                  sliver: SliverToBoxAdapter(
+                    child: ListeReventes(
+                      _offres,
+                      evenements: a.evenements,
+                      service: widget.service,
+                      relire: _lireReventes,
+                      ouvrir: _ouvrir,
+                    ),
                   ),
                 )
               else
@@ -349,15 +417,18 @@ class PageAgendaState extends State<PageAgenda> with WidgetsBindingObserver {
           ],
         ),
       ),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-        child: Montee(
-          child: Text(
-            tr('Que faire ces\nprochains jours ?'),
-            style: titre(29, hauteur: .98),
+      if (_enRevente)
+        const SizedBox(height: 10)
+      else
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
+          child: Montee(
+            child: Text(
+              tr('Que faire ces\nprochains jours ?'),
+              style: titre(29, hauteur: .98),
+            ),
           ),
         ),
-      ),
     ],
   );
 
@@ -370,6 +441,7 @@ class PageAgendaState extends State<PageAgenda> with WidgetsBindingObserver {
           _Pastille(
             f?.nom ?? tr('Tout'),
             coeur: f?.coeur ?? false,
+            nombre: f?.nombre,
             choisie: f?.nom == _filtre,
             onTap: () => _filtrer(f?.nom),
           ),
@@ -407,7 +479,12 @@ class PageAgendaState extends State<PageAgenda> with WidgetsBindingObserver {
             child: Montee(
               rang: i,
               child: e == _une
-                  ? CarteUne(e, favoris: _favoris, ouvrir: () => _ouvrir(e))
+                  ? CarteUne(
+                      e,
+                      favoris: _favoris,
+                      reventes: _reventesDe(e),
+                      ouvrir: () => _ouvrir(e),
+                    )
                   : _datee(e, i),
             ),
           ),
@@ -434,6 +511,7 @@ class PageAgendaState extends State<PageAgenda> with WidgetsBindingObserver {
           child: CarteSortie(
             e,
             rang: i,
+            reventes: _reventesDe(e),
             favoris: _favoris,
             ouvrir: () => _ouvrir(e),
           ),
@@ -449,9 +527,13 @@ class _Pastille extends StatelessWidget {
     required this.choisie,
     required this.coeur,
     required this.onTap,
+    this.nombre,
   });
   final String nom;
   final bool choisie, coeur;
+
+  /// Billets en revente.
+  final int? nombre;
   final VoidCallback onTap;
 
   @override
@@ -484,7 +566,34 @@ class _Pastille extends StatelessWidget {
                 ),
                 const SizedBox(width: 7),
               ],
+              if (nombre != null) ...[
+                Dessin(Icone.revente, taille: 16, couleur: encre, trait: 2.2),
+                const SizedBox(width: 7),
+              ],
               Text(nom, style: texte(14, couleur: encre, gras: true)),
+              if (nombre case final n? when n > 0) ...[
+                const SizedBox(width: 7),
+                Container(
+                  constraints: const BoxConstraints(minWidth: 19),
+                  height: 19,
+                  padding: const EdgeInsets.symmetric(horizontal: 5),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: C.rouge,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    '$n',
+                    textScaler: TextScaler.noScaling,
+                    style: texte(
+                      11,
+                      couleur: Colors.white,
+                      gras: true,
+                      hauteur: 1,
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
         ),
@@ -499,7 +608,7 @@ class _RubanColle extends SliverPersistentHeaderDelegate {
   final Ruban ruban;
 
   @override
-  double get maxExtent => 92;
+  double get maxExtent => Ruban.plein;
   @override
   double get minExtent => Ruban.fin;
 
@@ -554,9 +663,9 @@ class Ruban extends StatelessWidget {
   final DateTime? choisi;
   final ValueChanged<DateTime>? toucher;
 
-  /// Hauteur une fois collé en haut.
-  static const fin = 68.0;
-  static const _jour = 46.0, _mois = 22.0, _ecart = 6.0, _bord = 20.0;
+  /// Hauteur, puis hauteur une fois collé en haut.
+  static const plein = 64.0, fin = 50.0;
+  static const _jour = 40.0, _mois = 16.0, _ecart = 6.0, _bord = 20.0;
   static const _trait = 8.0;
   static DateTime get aujourdhui => jourDe(DateTime.now());
 
@@ -588,7 +697,7 @@ class Ruban extends StatelessWidget {
     var x = _bord;
     for (final m in _morceaux(evenements)) {
       if (m.jour == jour) {
-        return x + m.largeur - _ecart - _jour / 2;
+        return x + m.largeur - (_ecart + _jour) / 2;
       }
       x += m.largeur;
     }
@@ -600,11 +709,7 @@ class Ruban extends StatelessWidget {
     builder: (context, c) => ListView(
       controller: controller,
       scrollDirection: Axis.horizontal,
-      padding: EdgeInsets.symmetric(
-        horizontal: _bord,
-        // De 9 à 5 pendant que le ruban s'affine.
-        vertical: 5 + 4 * ((c.maxHeight - fin) / (92 - fin)).clamp(0, 1),
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: _bord),
       clipBehavior: Clip.none,
       children: [
         for (final m in _morceaux(evenements))
@@ -620,13 +725,13 @@ class Ruban extends StatelessWidget {
                     quarterTurns: 3,
                     child: FittedBox(
                       child: Text(
-                        moisEntier(m.jour).toUpperCase(),
+                        mois(m.jour).toUpperCase(),
                         textScaler: TextScaler.noScaling,
                         style: titre(
-                          13,
+                          11.5,
                           couleur: C.accent,
                           hauteur: 1,
-                        ).copyWith(letterSpacing: 1),
+                        ).copyWith(letterSpacing: .8),
                       ),
                     ),
                   ),
@@ -638,7 +743,7 @@ class Ruban extends StatelessWidget {
                       : tr('Rien pendant 1 jour, sortie suivante'),
                   onTap: toucher == null ? null : () => toucher!(m.jour),
                   child: CustomPaint(
-                    size: Size(m.vides * _trait, double.infinity),
+                    size: Size(m.vides * _trait + _ecart, double.infinity),
                     painter: _Traits(m.jour, m.vides),
                   ),
                 )
@@ -648,9 +753,11 @@ class Ruban extends StatelessWidget {
                   aujourdhui: m.jour == aujourdhui,
                   choisi: m.jour == choisi,
                   sorties: m.sorties,
+                  // De 6 à 3 pendant que le ruban s'affine.
+                  marge:
+                      3 + 3 * ((c.maxHeight - fin) / (plein - fin)).clamp(0, 1),
                   toucher: toucher == null ? null : () => toucher!(m.jour),
                 ),
-              const SizedBox(width: _ecart),
             ],
           ),
       ],
@@ -668,8 +775,8 @@ class _Traits extends CustomPainter {
   void paint(Canvas toile, Size s) {
     for (var i = 0; i < nombre; i++) {
       final fete = debut.add(Duration(days: i)).weekday >= DateTime.saturday,
-          x = (i + .5) * s.width / nombre,
-          h = fete ? 11.0 : 6.0;
+          x = Ruban._ecart / 2 + (i + .5) * Ruban._trait,
+          h = fete ? 9.0 : 5.0;
       toile.drawLine(
         Offset(x, s.height / 2 - h),
         Offset(x, s.height / 2 + h),
@@ -691,9 +798,13 @@ class _Jour extends StatelessWidget {
     required this.aujourdhui,
     required this.choisi,
     required this.sorties,
+    required this.marge,
     required this.toucher,
   });
   final DateTime jour;
+
+  /// Au-dessus et en dessous : le doigt a toute la hauteur du ruban.
+  final double marge;
   final bool aujourdhui, choisi;
   final List<Evenement> sorties;
   final VoidCallback? toucher;
@@ -706,15 +817,6 @@ class _Jour extends StatelessWidget {
         : aujourdhui
         ? C.accent
         : C.vin;
-    Widget point(Color c) => Container(
-      width: 7,
-      height: 7,
-      margin: const EdgeInsets.fromLTRB(1.5, 3, 1.5, 0),
-      decoration: BoxDecoration(
-        color: choisi ? Colors.white : c,
-        shape: BoxShape.circle,
-      ),
-    );
     return Appui(
       label: [
         if (aujourdhui) tr('Aujourd’hui'),
@@ -724,61 +826,69 @@ class _Jour extends StatelessWidget {
       choisi: choisi,
       creux: .92,
       onTap: toucher,
-      child: AnimatedScale(
-        scale: choisi ? 1.08 : 1,
-        duration: duree,
-        curve: ressort,
-        child: AnimatedContainer(
+      child: Container(
+        // Transparente, mais elle répond au doigt.
+        color: Colors.transparent,
+        padding: EdgeInsets.symmetric(
+          horizontal: Ruban._ecart / 2,
+          vertical: marge,
+        ),
+        child: AnimatedScale(
+          scale: choisi ? 1.06 : 1,
           duration: duree,
-          curve: Curves.easeOut,
-          width: Ruban._jour,
-          decoration: BoxDecoration(
-            color: choisi
-                ? C.rouge
-                : sorties.isNotEmpty
-                ? C.poudre
-                : const Color(0x00FCE8EB),
-            borderRadius: BorderRadius.circular(16),
-            border: aujourdhui && !choisi
-                ? Border.all(color: C.accent, width: 1.5)
-                : null,
-            boxShadow: [
-              BoxShadow(
-                color: choisi
-                    ? const Color(0x44E31837)
-                    : const Color(0x00E31837),
-                blurRadius: 16,
-                offset: const Offset(0, 6),
-              ),
-            ],
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(
-                aujourdhui ? tr('AUJ.') : jourLettre(jour).toUpperCase(),
-                textScaler: TextScaler.noScaling,
-                style: texte(11, couleur: couleur, gras: true, hauteur: 1.25),
-              ),
-              Text(
-                '${jour.day}',
-                textScaler: TextScaler.noScaling,
-                style: titre(19, couleur: couleur, hauteur: 1.1),
-              ),
-              // Un point par sortie, aux couleurs de son affiche.
-              if (sorties.isNotEmpty)
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    for (final e in sorties.take(3))
-                      AvecTeintes(
-                        e,
-                        key: ValueKey(e.slug),
-                        builder: (_, t) => point(t.accent),
-                      ),
-                  ],
+          curve: ressort,
+          child: AnimatedContainer(
+            duration: duree,
+            curve: Curves.easeOut,
+            width: Ruban._jour,
+            decoration: BoxDecoration(
+              color: choisi
+                  ? C.rouge
+                  : sorties.isNotEmpty
+                  ? C.poudre
+                  : const Color(0x00FCE8EB),
+              borderRadius: BorderRadius.circular(14),
+              border: aujourdhui && !choisi
+                  ? Border.all(color: C.accent, width: 1.5)
+                  : null,
+              boxShadow: [
+                BoxShadow(
+                  color: choisi
+                      ? const Color(0x44E31837)
+                      : const Color(0x00E31837),
+                  blurRadius: 16,
+                  offset: const Offset(0, 6),
                 ),
-            ],
+              ],
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  aujourdhui ? tr('AUJ.') : jourLettre(jour).toUpperCase(),
+                  maxLines: 1,
+                  softWrap: false,
+                  textScaler: TextScaler.noScaling,
+                  style: texte(10, couleur: couleur, gras: true, hauteur: 1.2),
+                ),
+                Text(
+                  '${jour.day}',
+                  textScaler: TextScaler.noScaling,
+                  style: titre(16.5, couleur: couleur, hauteur: 1.1),
+                ),
+                // Un seul point : il y a quelque chose ce jour-là.
+                if (sorties.isNotEmpty)
+                  Container(
+                    width: 5,
+                    height: 5,
+                    margin: const EdgeInsets.only(top: 2),
+                    decoration: BoxDecoration(
+                      color: choisi ? Colors.white : C.accent,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ),

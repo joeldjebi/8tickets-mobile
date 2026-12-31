@@ -19,6 +19,7 @@ import 'portefeuille.dart';
 import 'push.dart';
 import 'retrouver.dart';
 import 'revente.dart';
+import 'reventes.dart';
 import 'service.dart';
 import 'talon.dart';
 import 'theme.dart';
@@ -230,9 +231,31 @@ int _demandes(Achat a) => _encore(a)
           .length
     : 0;
 
-/// Places envoyées à quelqu'un d'autre.
-int _partis(Achat a) =>
-    a.commande.payee ? a.commande.sieges.length - a.commande.restantes : 0;
+/// Places mises en vente, jusqu'à ce que l'argent soit parti.
+List<Siege> _reventes(Achat a) => [
+  if (a.commande.payee)
+    for (final s in a.commande.sieges)
+      if (s.revente?.suivie ?? false) s,
+];
+
+/// Places parties chez quelqu'un d'autre, et réglées.
+int _partis(Achat a) => a.commande.payee
+    ? a.commande.sieges
+          .where((s) => s.envoye != null && !(s.revente?.suivie ?? false))
+          .length
+    : 0;
+
+/// « En vente », ou « 1 sur 2 en vente ». Vide quand rien n'est en vente.
+String? _enVente(Achat a) {
+  final l = _reventes(a).where((s) => s.revente!.active).toList(),
+      n = _prets(a);
+  if (l.isEmpty) return null;
+  final mots = {for (final s in l) s.revente!.court};
+  return l.length < n && mots.any((m) => m != tr('Demande envoyée')) ||
+          mots.length > 1
+      ? tr('{0} sur {1} en vente', [l.length, n])
+      : mots.first;
+}
 
 /// De l'argent est encore en jeu : à verser, ou à recevoir.
 bool _aFinir(Achat a) =>
@@ -397,7 +420,7 @@ class _Barre extends StatelessWidget {
 }
 
 /// Où se range un achat. Un onglet vide ne se montre pas.
-enum _Onglet { venir, envoyes, passes }
+enum _Onglet { venir, revente, envoyes, passes }
 
 class PageBillets extends StatefulWidget {
   const PageBillets({super.key, required this.service});
@@ -410,7 +433,10 @@ class PageBillets extends StatefulWidget {
 class _PageBilletsState extends State<PageBillets> {
   Service get service => widget.service;
   Portefeuille get portefeuille => service.portefeuille;
-  final _pages = PageController();
+  final _pages = PageController(), _mots = TextEditingController();
+
+  /// La recherche n'aide qu'à partir de ce nombre de billets en revente.
+  static const _beaucoup = 6;
   _Onglet? _choisi;
   List<_Onglet> _titres = [];
 
@@ -427,6 +453,7 @@ class _PageBilletsState extends State<PageBillets> {
   void dispose() {
     portefeuille.onglet.removeListener(_revenu);
     _pages.dispose();
+    _mots.dispose();
     super.dispose();
   }
 
@@ -481,12 +508,14 @@ class _PageBilletsState extends State<PageBillets> {
         ...aFinir,
         ...prets.skip(urgent ? 1 : 0),
       ],
+      _Onglet.revente: l.where((a) => _reventes(a).isNotEmpty).toList(),
       _Onglet.envoyes: l.where((a) => _partis(a) > 0).toList(),
       _Onglet.passes: [
         for (final a in l)
           if (!_aFinir(a) &&
               _prets(a) == 0 &&
-              (_partis(a) == 0 || a.commande.restantes > 0))
+              (a.commande.restantes > 0 ||
+                  _partis(a) == 0 && _reventes(a).isEmpty))
             a,
       ],
     }..removeWhere((_, l) => l.isEmpty);
@@ -531,6 +560,7 @@ class _PageBilletsState extends State<PageBillets> {
                           for (final o in titres)
                             switch (o) {
                               _Onglet.venir => tr('À venir'),
+                              _Onglet.revente => tr('En revente'),
                               _Onglet.envoyes => _partisEn(listes[o]!),
                               _Onglet.passes => tr('Passés'),
                             },
@@ -569,12 +599,15 @@ class _PageBilletsState extends State<PageBillets> {
                         MediaQuery.paddingOf(context).bottom + 24,
                       ),
                       sliver: SliverList.list(
-                        children: _cartes(
-                          o,
-                          listes[o]!,
-                          prochaine: prets.firstOrNull,
-                          premier: o == titres.first,
-                        ),
+                        children: [
+                          if (o == _Onglet.revente) ..._ventes(listes[o]!),
+                          ..._cartes(
+                            o,
+                            o == _Onglet.revente ? const [] : listes[o]!,
+                            prochaine: prets.firstOrNull,
+                            premier: o == titres.first,
+                          ),
+                        ],
                       ),
                     ),
                   ],
@@ -628,6 +661,113 @@ class _PageBilletsState extends State<PageBillets> {
     ],
   ];
 
+  /// Une carte par place : où en est la vente, et ce que le client récupère.
+  List<Widget> _ventes(List<Achat> liste) {
+    final tout = [
+      for (final a in liste)
+        for (final s in _reventes(a)) (a, s),
+    ];
+    final cherche = tout.length >= _beaucoup;
+    final l = [
+      for (final v in tout)
+        if (!cherche || trouve(_mots.text, v.$1.evenement, v.$2)) v,
+    ];
+    return [
+      if (cherche)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 14),
+          child: Champ(
+            controle: _mots,
+            label: tr('Chercher un billet en revente'),
+            indice: tr('Événement, artiste ou bloc'),
+            effacer: tr('Effacer la recherche'),
+            clavier: TextInputType.text,
+            remplissage: const [],
+            change: (_) => setState(() {}),
+          ),
+        ),
+      for (final (a, s) in l)
+        Padding(
+          key: ValueKey('${a.commande.jeton} ${s.id}'),
+          padding: const EdgeInsets.only(bottom: 14),
+          child: _vente(a, s),
+        ),
+      if (l.isEmpty)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 30),
+          child: Text(
+            tr('Aucun billet trouvé'),
+            textAlign: TextAlign.center,
+            style: titre(20),
+          ),
+        )
+      else if (l.any((v) => v.$2.revente!.active))
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: C.carte,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: C.voile(0x1F), width: 1.5),
+          ),
+          child: Text(
+            tr(
+              'Touchez un billet pour suivre la vente ou le retirer. Tant qu’il n’est pas acheté, il reste à vous.',
+            ),
+            style: texte(13, couleur: C.doux),
+          ),
+        ),
+    ];
+  }
+
+  Widget _vente(Achat a, Siege s) {
+    final r = s.revente!;
+    return Appui(
+      onTap: () => r.active
+          ? unawaited(
+              suivreRevente(context, portefeuille, a.evenement, a.commande, s),
+            )
+          : _ouvrir(a),
+      child: FormeBillet(
+        gauche: Row(
+          children: [
+            Vignette(a.evenement),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _EtatVente(r.court),
+                  Text(
+                    a.evenement.nom,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: titre(17),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(ouDe(s), style: texte(12.5, couleur: C.doux)),
+                ],
+              ),
+            ),
+          ],
+        ),
+        droite: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            FittedBox(
+              child: Text(francs(r.rend), style: titre(19, couleur: C.accent)),
+            ),
+            Text(
+              r.active ? tr('pour vous') : tr('à rembourser'),
+              textAlign: TextAlign.center,
+              style: texte(11, gras: true),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   /// Envoyés, revendus, remboursés, ou plusieurs à la fois.
   static String _partisEn(List<Achat> l) {
     final sortes = {
@@ -680,7 +820,7 @@ class _PageBilletsState extends State<PageBillets> {
   Widget _souche(Achat a, _Onglet ou) {
     final e = a.evenement,
         n = switch (ou) {
-          _Onglet.venir => _prets(a),
+          _Onglet.venir || _Onglet.revente => _prets(a),
           _Onglet.envoyes => _partis(a),
           _Onglet.passes => a.commande.restantes,
         };
@@ -705,6 +845,8 @@ class _PageBilletsState extends State<PageBillets> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        if (ou == _Onglet.venir)
+                          if (_enVente(a) case final mot?) _EtatVente(mot),
                         Text(
                           e.nom,
                           maxLines: 2,
@@ -893,6 +1035,44 @@ class _PageBilletsState extends State<PageBillets> {
       ),
     ],
   );
+}
+
+/// Où en est la vente d'un billet, en petit au-dessus de son nom.
+class _EtatVente extends StatelessWidget {
+  const _EtatVente(this.mot);
+  final String mot;
+
+  @override
+  Widget build(BuildContext context) {
+    final (fond, encre) = mot == tr('En vente')
+        ? (C.rouge, Colors.white)
+        : mot == tr('Un acheteur paie')
+        ? (C.choix, C.surChoix)
+        : (C.carte, C.vin);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+      decoration: BoxDecoration(
+        color: fond,
+        borderRadius: BorderRadius.circular(99),
+      ),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(
+          children: [
+            if (mot == tr('Vendu')) ...[
+              const Dessin(Icone.coche, taille: 12, trait: 3),
+              const SizedBox(width: 4),
+            ],
+            Text(
+              mot,
+              style: texte(11.5, gras: true, couleur: encre, hauteur: 1.3),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// Les titres des onglets restent en haut quand la liste défile.
@@ -1239,6 +1419,8 @@ class _ProchaineSortieState extends State<_ProchaineSortie> {
                         (s) => s.assurance?.etat == EtatAssurance.assuree,
                       ))
                         _pastille(tr('Assuré'), clair: true),
+                      if (_enVente(widget.achat) case final mot?)
+                        _pastille(mot, clair: true),
                     ],
                   ],
                 ),
